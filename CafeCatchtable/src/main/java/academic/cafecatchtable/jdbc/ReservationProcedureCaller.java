@@ -37,7 +37,9 @@ import java.time.LocalDateTime;
 @Repository
 public class ReservationProcedureCaller {
 
-    /** Spring 이 application.properties 의 Oracle 설정으로 만든 커넥션 풀. dataSource.getConnection() 으로 사용 */
+    /**
+     * Spring 이 application.properties 의 Oracle 설정으로 만든 커넥션 풀. dataSource.getConnection() 으로 사용
+     */
     private final DataSource dataSource;
 
     public ReservationProcedureCaller(DataSource dataSource) {
@@ -46,22 +48,22 @@ public class ReservationProcedureCaller {
 
     /**
      * R-01 예약 생성 (FR-12 ~ FR-14) → DB-P1 SP_CREATE_RESERVATION
-     *
+     * <p>
      * 호출: {call SP_CREATE_RESERVATION(?, ?, ?, ?, ?, ?, ?)}
-     *   IN  1 p_member_id      VARCHAR2 ← memberId
-     *   IN  2 p_seat_id        NUMBER   ← seatId
-     *   IN  3 p_start_dt       DATE     ← Timestamp.valueOf(startDt)
-     *   IN  4 p_end_dt         DATE     ← Timestamp.valueOf(endDt)  (서비스가 startDt + stayMinutes 로 계산)
-     *   IN  5 p_visitor_count  NUMBER   ← visitorCount
-     *   OUT 6 p_reservation_id NUMBER   → reservationId (Types.NUMERIC, 실패 시 NULL → wasNull() 확인)
-     *   OUT 7 p_result_code    NUMBER   → resultCode    (Types.INTEGER)
-     *
+     * IN  1 p_member_id      VARCHAR2 ← memberId
+     * IN  2 p_seat_id        NUMBER   ← seatId
+     * IN  3 p_start_dt       DATE     ← Timestamp.valueOf(startDt)
+     * IN  4 p_end_dt         DATE     ← Timestamp.valueOf(endDt)  (서비스가 startDt + stayMinutes 로 계산)
+     * IN  5 p_visitor_count  NUMBER   ← visitorCount
+     * OUT 6 p_reservation_id NUMBER   → reservationId (Types.NUMERIC, 실패 시 NULL → wasNull() 확인)
+     * OUT 7 p_result_code    NUMBER   → resultCode    (Types.INTEGER)
+     * <p>
      * 프로시저 검사 순서: 좌석·회원 행 FOR UPDATE 잠금 → 사용중지(-20009) → 현재 이후~7일(-20002)
-     *   → 적정인원(-20003) → 영업요일·영업시간(-20001) → 좌석 시간 중복(-20004) → 회원 동시간 예약(-20005)
-     *   → INSERT → COMMIT
+     * → 적정인원(-20003) → 영업요일·영업시간(-20001) → 좌석 시간 중복(-20004) → 회원 동시간 예약(-20005)
+     * → INSERT → COMMIT
      * INSERT 시 자동으로 실행되는 트리거:
-     *   - TRG_RESV_VALIDATE (DB-T1, BEFORE INSERT) : 직접 DML 차단, END_DT>START_DT, 인원·사용중지 재확인
-     *   - TRG_RESV_HISTORY  (DB-T3, AFTER INSERT)  : RESERVATION_LOG 에 'INSERT' 이력
+     * - TRG_RESV_VALIDATE (DB-T1, BEFORE INSERT) : 직접 DML 차단, END_DT>START_DT, 인원·사용중지 재확인
+     * - TRG_RESV_HISTORY  (DB-T3, AFTER INSERT)  : RESERVATION_LOG 에 'INSERT' 이력
      */
     public CreateReservationResult createReservation(String memberId, Long seatId,
                                                      LocalDateTime startDt, LocalDateTime endDt,
@@ -93,59 +95,106 @@ public class ReservationProcedureCaller {
 
     /**
      * R-04 예약 취소 (FR-15) → DB-P2 SP_CANCEL_RESERVATION
-     *
+     * <p>
      * 호출: {call SP_CANCEL_RESERVATION(?, ?, ?)}
-     *   IN  1 p_reservation_id NUMBER
-     *   IN  2 p_member_id      VARCHAR2
-     *   OUT 3 p_result_code    NUMBER   → return
-     *
+     * IN  1 p_reservation_id NUMBER
+     * IN  2 p_member_id      VARCHAR2
+     * OUT 3 p_result_code    NUMBER   → return
+     * <p>
      * 프로시저 검사: 본인 아님 -20008, '예약완료'가 아니거나 입실 시각이 지남 -20007 → STATUS='예약취소'
      * UPDATE 시 자동으로 실행되는 트리거:
-     *   - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
-     *   - TRG_RESV_SEAT_SYNC (DB-T2, AFTER UPDATE OF STATUS) : SEAT.STATUS → '빈자리'
-     *   - TRG_RESV_HISTORY   (DB-T3)                         : 'UPDATE' 이력 (예약완료 → 예약취소)
+     * - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
+     * - TRG_RESV_SEAT_SYNC (DB-T2, AFTER UPDATE OF STATUS) : SEAT.STATUS → '빈자리'
+     * - TRG_RESV_HISTORY   (DB-T3)                         : 'UPDATE' 이력 (예약완료 → 예약취소)
      */
     public int cancelReservation(Long reservationId, String memberId) {
         // TODO: SP_CANCEL_RESERVATION 호출 구현
-        throw new UnsupportedOperationException("SP_CANCEL_RESERVATION 호출 미구현");
+        int resultCode = -20007;
+        String sql = "{call SP_CANCEL_RESERVATION(?, ?, ?)}";
+
+        try (Connection con = dataSource.getConnection();
+             CallableStatement cstmt = con.prepareCall(sql)) {
+
+            cstmt.setLong(1, reservationId);
+            cstmt.setString(2, memberId);
+            cstmt.registerOutParameter(3, Types.INTEGER);
+
+            cstmt.execute();
+            return cstmt.getInt(3);
+
+        } catch (SQLException e) {
+            throw new UnsupportedOperationException("SP_CANCEL_RESERVATION 호출 실패", e);
+        }
+
     }
+
 
     /**
      * R-05 체크인 (FR-16) → DB-P3 SP_CHECK_IN
-     *
+     * <p>
      * 호출: {call SP_CHECK_IN(?, ?, ?)}
-     *   IN  1 p_reservation_id NUMBER
-     *   IN  2 p_member_id      VARCHAR2
-     *   OUT 3 p_result_code    NUMBER   → return
-     *
+     * IN  1 p_reservation_id NUMBER
+     * IN  2 p_member_id      VARCHAR2
+     * OUT 3 p_result_code    NUMBER   → return
+     * <p>
      * 프로시저 검사: 본인 아님 -20008, '예약완료' 아님 -20007, 입실예정 10분 전~15분 후 밖 -20006
-     *              → ACTUAL_IN = SYSDATE, STATUS='이용중'
+     * → ACTUAL_IN = SYSDATE, STATUS='이용중'
      * UPDATE 시 자동으로 실행되는 트리거:
-     *   - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
-     *   - TRG_RESV_SEAT_SYNC (DB-T2) : SEAT.STATUS → '이용중'
-     *   - TRG_RESV_HISTORY   (DB-T3) : 'UPDATE' 이력 (예약완료 → 이용중)
+     * - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
+     * - TRG_RESV_SEAT_SYNC (DB-T2) : SEAT.STATUS → '이용중'
+     * - TRG_RESV_HISTORY   (DB-T3) : 'UPDATE' 이력 (예약완료 → 이용중)
      */
     public int checkIn(Long reservationId, String memberId) {
         // TODO: SP_CHECK_IN 호출 구현
-        throw new UnsupportedOperationException("SP_CHECK_IN 호출 미구현");
+
+        String sql = "{call SP_CHECK_IN_RESERVATION(?, ?, ?)}";
+        try (Connection con = dataSource.getConnection();
+             CallableStatement cstmt = con.prepareCall(sql)) {
+
+            cstmt.setLong(1, reservationId);
+            cstmt.setString(2, memberId);
+            cstmt.registerOutParameter(3, Types.INTEGER);
+
+            cstmt.execute();
+
+            return cstmt.getInt(3);
+        } catch (SQLException e) {
+            throw new UnsupportedOperationException("SP_CHECK_IN 호출 실패",e);
+        }
+
+
     }
 
     /**
      * R-06 퇴실 (FR-17) → DB-P4 SP_CHECK_OUT
-     *
+     * <p>
      * 호출: {call SP_CHECK_OUT(?, ?, ?)}
-     *   IN  1 p_reservation_id NUMBER
-     *   IN  2 p_member_id      VARCHAR2
-     *   OUT 3 p_result_code    NUMBER   → return
-     *
+     * IN  1 p_reservation_id NUMBER
+     * IN  2 p_member_id      VARCHAR2
+     * OUT 3 p_result_code    NUMBER   → return
+     * <p>
      * 프로시저 검사: 본인 아님 -20008, '이용중' 아님 -20007 → ACTUAL_OUT = SYSDATE, STATUS='이용완료'
      * UPDATE 시 자동으로 실행되는 트리거:
-     *   - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
-     *   - TRG_RESV_SEAT_SYNC (DB-T2) : SEAT.STATUS → '빈자리' (좌석 즉시 반납)
-     *   - TRG_RESV_HISTORY   (DB-T3) : 'UPDATE' 이력 (이용중 → 이용완료)
+     * - TRG_RESV_VALIDATE  (DB-T1, BEFORE UPDATE)
+     * - TRG_RESV_SEAT_SYNC (DB-T2) : SEAT.STATUS → '빈자리' (좌석 즉시 반납)
+     * - TRG_RESV_HISTORY   (DB-T3) : 'UPDATE' 이력 (이용중 → 이용완료)
      */
     public int checkOut(Long reservationId, String memberId) {
         // TODO: SP_CHECK_OUT 호출 구현
-        throw new UnsupportedOperationException("SP_CHECK_OUT 호출 미구현");
+
+        String sql = "{call SP_CHECK_OUT_RESERVATION(?, ?)}";
+        try (Connection con = dataSource.getConnection();
+             CallableStatement cstmt = con.prepareCall(sql)
+        ) {
+            cstmt.setLong(1, reservationId);
+            cstmt.setString(2, memberId);
+            cstmt.registerOutParameter(3, Types.INTEGER);
+
+            cstmt.execute();
+
+            return cstmt.getInt(3);
+        } catch (SQLException e) {
+            throw new UnsupportedOperationException("SP_CHECK_OUT 호출 실패");
+        }
     }
 }

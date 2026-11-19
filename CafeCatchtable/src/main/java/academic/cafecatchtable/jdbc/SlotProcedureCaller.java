@@ -3,7 +3,9 @@ package academic.cafecatchtable.jdbc;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
+import java.sql.*;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -42,6 +44,39 @@ public class SlotProcedureCaller {
      */
     public List<SlotRow> getAvailableSlots(Long cafeId, LocalDate date, int visitorCount) {
         // TODO: SP_GET_AVAILABLE_SLOTS 호출 구현
-        throw new UnsupportedOperationException("SP_GET_AVAILABLE_SLOTS 호출 미구현");
+
+        String sql = "{call SP_GET_AVAILABLE_SLOTS(?, ?, ?, ?)}";
+        List<SlotRow> slotList = new ArrayList<>();
+
+        try(Connection con = dataSource.getConnection();
+            CallableStatement cstmt = con.prepareCall(sql)){
+
+            cstmt.setLong(1,cafeId);
+            cstmt.setDate(2,java.sql.Date.valueOf(date));
+            cstmt.setInt(3,visitorCount);
+
+            cstmt.registerOutParameter(4, Types.REF_CURSOR);
+
+            cstmt.execute();
+
+            try (ResultSet rs = (ResultSet) cstmt.getObject(4)){
+                while(rs.next()){
+                    SlotRow row = new SlotRow(
+                            rs.getLong("seat_id"),
+                            rs.getString("seat_num"),
+                            rs.getString("zone_name"),
+                            rs.getTimestamp("slot_start")!= null ? rs.getTimestamp("slot_start").toLocalDateTime() : null,
+                            "Y".equals(rs.getString("available"))
+                    );
+                    slotList.add(row);
+                }
+            }
+
+            return slotList;
+        }catch(SQLException e){
+            throw new UnsupportedOperationException("SP_GET_AVAILABLE_SLOTS 호출 실패",e);
+    }
+
+
     }
 }
