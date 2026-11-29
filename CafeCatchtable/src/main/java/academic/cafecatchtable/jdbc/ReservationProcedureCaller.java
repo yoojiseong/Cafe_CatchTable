@@ -123,7 +123,7 @@ public class ReservationProcedureCaller {
             return cstmt.getInt(3);
 
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("SP_CANCEL_RESERVATION 호출 실패", e);
+            throw new RuntimeException("SP_CANCEL_RESERVATION 호출 실패", e);
         }
 
     }
@@ -147,7 +147,7 @@ public class ReservationProcedureCaller {
     public int checkIn(Long reservationId, String memberId) {
         // TODO: SP_CHECK_IN 호출 구현
 
-        String sql = "{call SP_CHECK_IN_RESERVATION(?, ?, ?)}";
+        String sql = "{call SP_CHECK_IN(?, ?, ?)}";
         try (Connection con = dataSource.getConnection();
              CallableStatement cstmt = con.prepareCall(sql)) {
 
@@ -156,10 +156,10 @@ public class ReservationProcedureCaller {
             cstmt.registerOutParameter(3, Types.INTEGER);
 
             cstmt.execute();
-
             return cstmt.getInt(3);
+
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("SP_CHECK_IN 호출 실패",e);
+            throw new RuntimeException("SP_CHECK_IN 호출 실패", e);
         }
 
 
@@ -182,19 +182,36 @@ public class ReservationProcedureCaller {
     public int checkOut(Long reservationId, String memberId) {
         // TODO: SP_CHECK_OUT 호출 구현
 
-        String sql = "{call SP_CHECK_OUT_RESERVATION(?, ?)}";
+        String sql = "{call SP_CHECK_OUT(?, ?, ?)}";
         try (Connection con = dataSource.getConnection();
-             CallableStatement cstmt = con.prepareCall(sql)
-        ) {
+             CallableStatement cstmt = con.prepareCall(sql)) {
+
             cstmt.setLong(1, reservationId);
             cstmt.setString(2, memberId);
             cstmt.registerOutParameter(3, Types.INTEGER);
 
             cstmt.execute();
-
             return cstmt.getInt(3);
+
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("SP_CHECK_OUT 호출 실패");
+            throw new RuntimeException("SP_CHECK_OUT 호출 실패", e);
+        }
+    }
+
+
+    /**
+     * DB-P5 SP_EXPIRE_NOSHOW 호출
+     * 입력/출력 파라미터 없음: {call SP_EXPIRE_NOSHOW()}
+     */
+    public void expireNoshow() {
+        String sql = "{call SP_EXPIRE_NOSHOW()}";
+        try (Connection con = dataSource.getConnection();
+             CallableStatement cstmt = con.prepareCall(sql)) {
+
+            cstmt.execute();
+
+        } catch (SQLException e) {
+            throw new RuntimeException("SP_EXPIRE_NOSHOW 호출 실패", e);
         }
     }
 }
