@@ -106,7 +106,8 @@ ALTER USER CAFE_CATCHTABLE QUOTA UNLIMITED ON USERS;
 
 실행은 **스크립트 실행(F5)** 을 쓰세요. (`Ctrl + Enter` 는 커서가 있는 문장 하나만 실행합니다)
 
-> `DBA` 권한에 `CREATE JOB` 이 포함되어 있어서 02 스크립트의 노쇼 스케줄러도 별도 권한 없이 만들어집니다.
+> `DBA` 권한에 `CREATE JOB` 이 포함되어 있어서 02 스크립트의 노쇼·자동 퇴실 스케줄러도 별도 권한 없이 만들어집니다.
+> `DBA` 를 주지 않은 계정이라면 SYSTEM 에서 `GRANT CREATE JOB TO CAFE_CATCHTABLE;` 를 따로 실행해야 합니다.
 
 ## 4. CAFE_CATCHTABLE 접속 만들기
 
@@ -139,44 +140,50 @@ ALTER USER CAFE_CATCHTABLE QUOTA UNLIMITED ON USERS;
 
 파일 전체를 열어 **F5** 로 실행합니다. 프로시저·트리거는 `/` 로 끝나는 PL/SQL 블록이라
 반드시 **스크립트 실행(F5)** 이어야 합니다.
+이미 구축된 DB 에서 다시 실행해도 됩니다. 맨 앞에서 옛 프로시저 10개·트리거 4개를 지우고,
+좌석 상태값·24:00 마감을 정리한 뒤 새로 만듭니다 (인덱스·제약조건·Job 의 "이미 존재" 오류는 무시).
 
-만들어지는 객체:
+만들어지는 객체 (**프로시저 2개, 트리거 2개**):
 
 | 구분 | 이름 | 역할 |
 |---|---|---|
 | 인덱스 | `IDX_RESV_SEAT_START` | RESERVATION(SEAT_ID, START_DT) — NFR-04 |
+| 제약조건 | `CK_SEAT_STATUS` | 좌석 상태는 '빈자리'·'이용중'·'사용중지' 만 ('예약됨'은 화면 계산값) |
 | 패키지 | `PKG_RESV_DML` | 프로시저 안에서만 RESERVATION 변경 허용 (직접 DML 차단) |
-| 프로시저 | `SP_CREATE_RESERVATION` | 예약 생성 (FR-12~14) |
-| | `SP_CANCEL_RESERVATION` | 예약 취소 (FR-15) |
-| | `SP_CHECK_IN` / `SP_CHECK_OUT` | 체크인 / 퇴실 (FR-16, 17) |
-| | `SP_EXPIRE_NOSHOW` | 노쇼 일괄 처리 (FR-18) |
-| | `SP_GET_AVAILABLE_SLOTS` | 1시간 슬롯 조회 (FR-11) |
-| | `SP_ZONE_STATS` | 구역 통계 (FR-21) |
-| 트리거 | `TRG_RESV_VALIDATE` | 예약 INSERT/UPDATE 검증 + 직접 DML 차단 |
-| | `TRG_RESV_SEAT_SYNC` | 예약 상태 → 좌석 상태 동기화 |
-| | `TRG_RESV_HISTORY` | RESERVATION_LOG 기록 |
+| 프로시저 | `SP_CATCHTABLE_COMMAND` | 데이터 변경 전부. `p_action` = `CREATE`(FR-12~14) / `CANCEL`(FR-15) / `CHECK_IN`·`CHECK_OUT`(FR-16, 17) / `EXPIRE`(FR-18, 스케줄러 전용) / `OWNER_REGISTER`(FR-03) |
+| | `SP_CATCHTABLE_QUERY` | 조회 전용 커서. `p_query` = `SLOTS`(30분 슬롯, FR-11) / `ZONE_STATS`(FR-21) / `OWNER_DAILY` / `OWNER_DETAIL` / `POPULAR_SEATS` |
+| 트리거 | `TRG_RESERVATION` | RESERVATION 복합 트리거: 직접 DML 차단·검증 + 체크인/퇴실 시 좌석 상태 동기화 + RESERVATION_LOG 기록 |
 | | `TRG_SEAT_DELETE_GUARD` | 유효 예약 남은 좌석 삭제 차단 (-20010) |
-| | `TRG_OWNER_ROLE` | OWNER INSERT 시 MEMBER.ROLE = 'OWNER' |
-| 스케줄러 | `JOB_EXPIRE_NOSHOW` | 5분마다 `SP_EXPIRE_NOSHOW` 실행 |
+| 스케줄러 | `JOB_EXPIRE_NOSHOW` | 5분마다 `SP_CATCHTABLE_COMMAND('EXPIRE')` 실행 (노쇼 + 퇴실예정 지난 이용중 자동 퇴실) |
 
-스크립트 마지막의 두 SELECT 가 결과를 보여줍니다.
-**`USER_ERRORS` 결과가 0건**이어야 정상입니다.
+스크립트 마지막의 SELECT 들이 결과를 보여줍니다.
+**프로시저 2 / 트리거 2**, 모두 `VALID`, **`USER_ERRORS` 결과가 0건**이어야 정상입니다.
 
 ## 7. 확인
 
 ```sql
+-- 0) 프로시저 2, 트리거 2 여야 함
+SELECT OBJECT_TYPE, COUNT(*) FROM USER_OBJECTS
+ WHERE OBJECT_TYPE IN ('PROCEDURE','TRIGGER') GROUP BY OBJECT_TYPE;
+
 -- 1) 모든 객체가 VALID 인지 (INVALID 가 있으면 컴파일 오류)
 SELECT OBJECT_TYPE, OBJECT_NAME, STATUS
   FROM USER_OBJECTS
- WHERE OBJECT_TYPE IN ('TABLE','INDEX','PACKAGE','PROCEDURE','TRIGGER')
+ WHERE OBJECT_TYPE IN ('TABLE','INDEX','PACKAGE','PROCEDURE','TRIGGER','JOB')
  ORDER BY OBJECT_TYPE, OBJECT_NAME;
 
 -- 2) 컴파일 오류 (0건이어야 함)
 SELECT NAME, TYPE, LINE, TEXT FROM USER_ERRORS ORDER BY NAME, SEQUENCE;
 
--- 3) 노쇼 스케줄러가 켜져 있는지 (ENABLED = TRUE, STATE = SCHEDULED)
+-- 3) 노쇼·자동 퇴실 스케줄러가 켜져 있는지 (ENABLED = TRUE, STATE = SCHEDULED)
 SELECT JOB_NAME, ENABLED, STATE, REPEAT_INTERVAL, LAST_START_DATE
   FROM USER_SCHEDULER_JOBS;
+
+-- 3-1) 5분 뒤 실행 기록이 SUCCEEDED 인지
+SELECT LOG_DATE, STATUS, ADDITIONAL_INFO
+  FROM USER_SCHEDULER_JOB_RUN_DETAILS
+ WHERE JOB_NAME = 'JOB_EXPIRE_NOSHOW'
+ ORDER BY LOG_DATE DESC FETCH FIRST 5 ROWS ONLY;
 
 -- 4) 한글이 깨지지 않았는지 — '빈자리', '예약완료' 등이 정상으로 보여야 함
 SELECT CONSTRAINT_NAME, SEARCH_CONDITION_VC
@@ -207,8 +214,18 @@ VALUES ('user01', '$2a$10$OjewBF9Fq5BCqjUsIVwYvO4qTp2ZN8PBDaiaen3EzVTBW/Xmau59K'
 INSERT INTO MEMBER (MEMBER_ID, PASSWORD, NAME, PHONE)
 VALUES ('owner01', '$2a$10$OjewBF9Fq5BCqjUsIVwYvO4qTp2ZN8PBDaiaen3EzVTBW/Xmau59K', '박점주', '010-2222-2222');
 
--- 점주 등록 → TRG_OWNER_ROLE 이 owner01 의 ROLE 을 'OWNER' 로 바꿈
-INSERT INTO OWNER (OWNER_ID, BUSINESS_NUM) VALUES ('owner01', '123-45-00001');
+COMMIT;
+
+-- 점주 등록 → SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 가 OWNER INSERT + ROLE 'OWNER' 변경 후 COMMIT
+DECLARE
+    v_id NUMBER;
+    v_code NUMBER;
+BEGIN
+    SP_CATCHTABLE_COMMAND(p_action => 'OWNER_REGISTER', p_member_id => 'owner01',
+                          p_business_num => '123-45-00001', p_out_id => v_id, p_result_code => v_code);
+    DBMS_OUTPUT.PUT_LINE('result_code = ' || v_code);   -- 0 (같은 번호로 다시 하면 -20011)
+END;
+/
 
 -- 카페 1개 (매일 09:00~23:00)
 INSERT INTO CAFE (OWNER_ID, CAFE_NAME, ADDRESS, PHONE, START_TIME, END_TIME, OPERATING_DAYS)
@@ -235,7 +252,8 @@ COMMIT;
 SELECT MEMBER_ID, ROLE FROM MEMBER;
 ```
 
-예약은 직접 INSERT 가 막혀 있으므로 **프로시저로** 만듭니다 (내일 14:00~16:00, 2명):
+예약은 직접 INSERT 가 막혀 있으므로 **프로시저로** 만듭니다 (내일 14:00~16:00, 2명).
+입실은 정각·30분, 체류는 30분 단위·최대 4시간이어야 합니다 (어기면 -20001):
 
 ```sql
 SET SERVEROUTPUT ON;
@@ -246,13 +264,14 @@ DECLARE
 BEGIN
     SELECT SEAT_ID INTO v_seat_id FROM SEAT WHERE SEAT_NUM = 'O-01' AND ROWNUM = 1;
 
-    SP_CREATE_RESERVATION(
+    SP_CATCHTABLE_COMMAND(
+        p_action         => 'CREATE',
         p_member_id      => 'user01',
         p_seat_id        => v_seat_id,
         p_start_dt       => TRUNC(SYSDATE) + 1 + 14/24,
         p_end_dt         => TRUNC(SYSDATE) + 1 + 16/24,
         p_visitor_count  => 2,
-        p_reservation_id => v_resv_id,
+        p_out_id         => v_resv_id,
         p_result_code    => v_code
     );
     DBMS_OUTPUT.PUT_LINE('reservation_id = ' || v_resv_id || ', result_code = ' || v_code);
@@ -261,7 +280,12 @@ END;
 -- 기대 결과: result_code = 0. 같은 블록을 한 번 더 실행하면 -20004(시간 중복)
 
 SELECT * FROM RESERVATION;
-SELECT * FROM RESERVATION_LOG;   -- TRG_RESV_HISTORY 가 'INSERT' 이력을 남김
+SELECT * FROM RESERVATION_LOG;   -- TRG_RESERVATION 이 'INSERT' 이력을 남김
+
+-- 30분 슬롯 조회 (내일, 2명)
+VARIABLE rc REFCURSOR
+EXEC SP_CATCHTABLE_QUERY(p_query => 'SLOTS', p_cafe_id => 1, p_from => TRUNC(SYSDATE) + 1, p_visitor_count => 2, p_cursor => :rc);
+PRINT rc
 ```
 
 ## 9. 스프링 애플리케이션 연결
@@ -301,14 +325,8 @@ DROP USER CAFE_CATCHTABLE CASCADE;   -- 테이블·프로시저·트리거·스�
 ```
 
 그 다음 3단계부터 다시 진행합니다.
-`02` 스크립트만 다시 돌리고 싶을 때는 인덱스·Job 이 이미 있어서 오류가 나므로 먼저 지웁니다:
-
-```sql
-DROP INDEX IDX_RESV_SEAT_START;
-BEGIN DBMS_SCHEDULER.DROP_JOB('JOB_EXPIRE_NOSHOW', FORCE => TRUE); END;
-/
-```
-(프로시저·트리거·패키지는 `CREATE OR REPLACE` 라 그대로 다시 실행돼도 됩니다)
+`02` 스크립트만 다시 돌리고 싶을 때는 그대로 다시 실행하면 됩니다
+(옛 객체 정리, 인덱스·제약조건·Job 의 "이미 존재" 처리가 스크립트 안에 들어 있음).
 
 ## 문제 해결
 

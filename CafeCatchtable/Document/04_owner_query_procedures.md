@@ -1,5 +1,13 @@
 # 점주 조회 저장 프로시저 (O-10 · O-11 · O-12)
 
+> **통합됨 — 이 문서는 참고용입니다.**
+> 아래 세 프로시저는 `02_cafe_catchtable_db_build.sql` 의 **`SP_CATCHTABLE_QUERY`** 로 합쳐졌습니다.
+> `SP_OWNER_DAILY_RESERVATIONS` → `p_query = 'OWNER_DAILY'`,
+> `SP_OWNER_RESERVATION_DETAIL` → `'OWNER_DETAIL'`,
+> `SP_POPULAR_SEATS` → `'POPULAR_SEATS'`.
+> 커서 열과 조회 조건은 아래와 같고, 02 스크립트를 실행하면 옛 프로시저는 삭제됩니다.
+> 아래 SQL 을 따로 실행할 필요가 없습니다.
+
 `jdbc/OwnerProcedureCaller` 가 Java 에서 직접 실행하던 SELECT 3개를 Oracle 저장 프로시저로 옮긴 것입니다.
 Java 는 이제 SQL 을 갖고 있지 않고, 아래 프로시저를 `{call ...}` 로 호출해 커서(SYS_REFCURSOR)만 읽습니다.
 
