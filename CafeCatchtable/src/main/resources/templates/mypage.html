@@ -22,6 +22,8 @@
     <button type="button" class="btn btn--ghost btn--sm" id="refreshBtn" style="margin-left:auto;align-self:center">새로고침</button>
   </div>
 
+  <p class="muted small" style="margin:0 0 12px">퇴실예정 시각이 지나면 자동으로 퇴실(이용완료) 처리되고, 입실예정 15분 후까지 체크인하지 않으면 노쇼 처리됩니다. 자동 처리는 최대 5분 늦게 반영될 수 있습니다.</p>
+
   <div id="resvList" class="resv-list" role="tabpanel" aria-live="polite"></div>
 </main>
 
@@ -86,6 +88,11 @@ App.page(async function (me) {
     return '';
   }
 
+  /** SP_CATCHTABLE_COMMAND('EXPIRE') 자동 퇴실은 ACTUAL_OUT = END_DT 로 기록한다 (FR-18) */
+  function isAutoOut(r) {
+    return r.status === '이용완료' && r.actualOut && r.endDt && r.actualOut === r.endDt;
+  }
+
   function render() {
     if (!items.length) {
       list.innerHTML = '<div class="empty">' +
@@ -102,7 +109,7 @@ App.page(async function (me) {
           '<div class="meta">' +
             '<span>' + esc(r.zoneName || '') + ' · 좌석 ' + esc(r.seatNum) + ' · ' + esc(r.visitorCount) + '명</span>' +
             (r.actualIn ? '<span>입실 ' + esc(App.fmtDateTime(r.actualIn)) +
-              (r.actualOut ? ' · 퇴실 ' + esc(App.fmtTime(r.actualOut)) : '') + '</span>' : '') +
+              (r.actualOut ? ' · 퇴실 ' + esc(App.fmtTime(r.actualOut)) + (isAutoOut(r) ? ' (자동 퇴실)' : '') : '') + '</span>' : '') +
             '<span class="small">예약번호 ' + esc(r.reservationId) + '</span>' +
           '</div>' +
         '</div>' +

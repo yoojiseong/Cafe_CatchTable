@@ -28,7 +28,7 @@
       </div>
       <div><button type="submit" class="btn btn--block">빈 시간 조회</button></div>
     </form>
-    <p class="muted small" style="margin:10px 0 0">오늘부터 7일 이내, 1시간 단위로 시작 시간을 고르세요. 체류시간은 1~4시간(30분 단위)입니다.</p>
+    <p class="muted small" style="margin:10px 0 0">오늘부터 7일 이내, 정각 또는 30분 단위로 시작 시간을 고르세요. 체류시간은 30분~4시간(30분 단위)입니다.</p>
   </section>
 
   <div class="split split--panel">
@@ -59,6 +59,7 @@ App.page(async function () {
   const slotArea = document.getElementById('slotArea');
   const panelBody = document.getElementById('panelBody');
   const BOOKING_DAYS = 7; // 예약 가능 기간 (요구사항 6장)
+  const SLOT_MINUTES = 30; // 슬롯 길이 (SP_CATCHTABLE_QUERY('SLOTS'): 30분 간격)
 
   const state = {
     cafe: null,
@@ -124,7 +125,7 @@ App.page(async function () {
     const seat = state.sel.seat;
     const blocked = seat.slots.some(function (sl) {
       const s = App.parseDt(sl.start);
-      const e = App.addMinutes(s, 60);
+      const e = App.addMinutes(s, SLOT_MINUTES);
       return !sl.available && s < r.end && e > r.start;
     });
     if (blocked) return '선택한 시간 중 이미 예약된 구간이 있습니다';
@@ -138,10 +139,10 @@ App.page(async function () {
     }
     const now = new Date();
     const r = selRange();
-    const hours = state.seats[0].slots.map(function (sl) { return App.parseDt(sl.start); });
+    const times = state.seats[0].slots.map(function (sl) { return App.parseDt(sl.start); });
 
     let html = '<div class="scroll-x"><table class="slot-table"><thead><tr><th scope="col">좌석</th>';
-    hours.forEach(function (h) { html += '<th scope="col">' + String(h.getHours()).padStart(2, '0') + '시</th>'; });
+    times.forEach(function (t) { html += '<th scope="col">' + App.fmtTime(t) + '</th>'; });
     html += '</tr></thead><tbody>';
 
     state.seats.forEach(function (seat, si) {
@@ -152,7 +153,7 @@ App.page(async function () {
         const start = App.parseDt(sl.start);
         const past = start < now;
         let cls = past ? 'slot--past' : sl.available ? 'slot--yes' : 'slot--no';
-        const inSel = r && state.sel.seat === seat && start < r.end && App.addMinutes(start, 60) > r.start;
+        const inSel = r && state.sel.seat === seat && start < r.end && App.addMinutes(start, SLOT_MINUTES) > r.start;
         if (inSel) cls += sl.available && !past ? ' is-selected' : ' is-conflict';
         const label = seat.seatNum + ' ' + App.fmtTime(start) + ' ' + (past ? '지난 시간' : sl.available ? '예약 가능' : '예약 불가');
         html += '<td><button type="button" class="slot ' + cls + '" data-si="' + si + '" data-ti="' + ti + '"' +
@@ -207,7 +208,7 @@ App.page(async function () {
     const r = selRange();
     const problem = selectionProblem();
     let opts = '';
-    for (let m = 60; m <= 240; m += 30) {
+    for (let m = SLOT_MINUTES; m <= 240; m += SLOT_MINUTES) {
       opts += '<option value="' + m + '"' + (m === state.stay ? ' selected' : '') + '>' + App.fmtMinutes(m) + '</option>';
     }
     panelBody.innerHTML =

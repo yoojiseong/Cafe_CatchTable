@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- FR-21 통계 · O-01 GET /owner/cafes, O-12 GET /owner/cafes/{cafeId}/stats?from=&to= (SP_ZONE_STATS) -->
+<!-- FR-21 통계 · O-01 GET /owner/cafes, O-12 GET /owner/cafes/{cafeId}/stats?from=&to= (SP_CATCHTABLE_QUERY('ZONE_STATS')) -->
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('통계')}"></head>
 <body data-auth="owner">
@@ -53,7 +53,7 @@ App.page(async function () {
   }
   setRange(7);
 
-  /** SP_ZONE_STATS 의 OCCUPANCY_RATE·NOSHOW_RATE 는 이미 백분율(0~100)이다 */
+  /** SP_CATCHTABLE_QUERY('ZONE_STATS') 의 OCCUPANCY_RATE·NOSHOW_RATE 는 이미 백분율(0~100)이다 */
   function pct(v) {
     if (v == null || isNaN(v)) return null;
     return Number(v);
@@ -65,7 +65,7 @@ App.page(async function () {
     return '<div class="bar-cell"><div class="bar' + (danger ? ' bar--danger' : '') + '"><i style="width:' + Math.min(100, p || 0) + '%"></i></div>' +
       '<span class="num">' + pctText(v) + '</span></div>';
   }
-  /** SP_ZONE_STATS 커서 열(대문자) / camelCase 모두 허용 */
+  /** SP_CATCHTABLE_QUERY('ZONE_STATS') 커서 열(대문자) / camelCase 모두 허용 */
   function pick(o, camel, upper) { return o[camel] != null ? o[camel] : o[upper]; }
 
   async function load() {
