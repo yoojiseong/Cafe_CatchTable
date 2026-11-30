@@ -95,7 +95,7 @@ CREATE TABLE SEAT (
     CONSTRAINT UK_SEAT_ZONE_NUM UNIQUE (ZONE_ID, SEAT_NUM),
     CONSTRAINT CK_SEAT_CAPACITY CHECK (CAPACITY >= 1),
     CONSTRAINT CK_SEAT_STATUS CHECK (
-        STATUS IN ('빈자리', '예약됨', '이용중', '사용중지')
+        STATUS IN ('빈자리', '이용중', '사용중지')   -- '예약됨'은 저장하지 않고 화면에서 계산
     )
 );
 
