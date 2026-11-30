@@ -11,7 +11,7 @@ import org.springframework.data.domain.Persistable;
  * MEMBER (FR-01, FR-02)
  * 컬럼: MEMBER_ID(PK, VARCHAR2) / PASSWORD(BCrypt) / NAME / PHONE / ROLE('USER'|'OWNER')
  *      / CREATED_AT(DEFAULT SYSDATE — 매핑하지 않아 INSERT 시 DB 기본값이 들어감)
- * ROLE 은 가입 시 'USER', 점주 신청 시 트리거 TRG_OWNER_ROLE 이 'OWNER' 로 바꾼다.
+ * ROLE 은 가입 시 'USER', 점주 신청 시 SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 가 'OWNER' 로 바꾼다.
  *
  * PK 를 직접 지정하므로 Persistable 로 "새 엔티티"임을 알려 save() 가 UPDATE(merge) 대신 INSERT 하게 한다.
  */

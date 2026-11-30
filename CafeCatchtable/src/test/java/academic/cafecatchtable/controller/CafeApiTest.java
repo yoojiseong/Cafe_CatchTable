@@ -166,7 +166,7 @@ class CafeApiTest extends IntegrationTest {
     }
 
     @Nested
-    @DisplayName("C-04 예약 가능 시간대 (SP_GET_AVAILABLE_SLOTS 는 Mock)")
+    @DisplayName("C-04 예약 가능 시간대 (SP_CATCHTABLE_QUERY('SLOTS') 는 Mock)")
     class Slots {
 
         private LocalDate today() {
@@ -244,7 +244,7 @@ class CafeApiTest extends IntegrationTest {
         @Test
         void 프로시저_호출_클래스가_미구현이면_501() throws Exception {
             when(slotProcedureCaller.getAvailableSlots(anyLong(), any(), anyInt()))
-                    .thenThrow(new UnsupportedOperationException("SP_GET_AVAILABLE_SLOTS 호출 미구현"));
+                    .thenThrow(new UnsupportedOperationException("SP_CATCHTABLE_QUERY('SLOTS') 호출 미구현"));
             mvc.perform(get("/api/cafes/{id}/slots", cafeId).session(userSession()).param("date", today().toString()))
                     .andExpect(status().isNotImplemented())
                     .andExpect(jsonPath("$.code").value("NOT_IMPLEMENTED"));

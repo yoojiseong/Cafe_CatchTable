@@ -28,9 +28,6 @@ import java.util.List;
 @Service
 public class ReservationServiceImpl implements ReservationService {
 
-    /** 이용 시간 단위 (FR-12: 1~4시간, 30분 단위) */
-    private static final int STAY_UNIT_MINUTES = 30;
-
     private final ReservationRepository reservationRepository;
     private final SeatRepository seatRepository;
     private final ReservationProcedureCaller procedureCaller;
@@ -44,16 +41,15 @@ public class ReservationServiceImpl implements ReservationService {
         this.clock = clock;
     }
 
-    /** R-01 예약 생성 → SP_CREATE_RESERVATION */
+    /** R-01 예약 생성 → SP_CATCHTABLE_COMMAND('CREATE') */
     @Override
     public ReservationResponse create(String memberId, CreateRequest req) {
-        if (req.stayMinutes() % STAY_UNIT_MINUTES != 0) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "이용 시간은 30분 단위로 선택해 주세요");
-        }
+        // 30분 단위·정각/30분 입실·30~240분 검사는 CreateRequest 의 Bean Validation 이 먼저 한다 (v3 FR-12).
+        // 프로시저도 같은 규칙을 -20001 로 다시 검사한다.
         if (!seatRepository.existsById(req.seatId())) {
             throw new ApiException(ErrorCode.NOT_FOUND, "존재하지 않는 좌석입니다");
         }
-        LocalDateTime startDt = req.startDt().withSecond(0).withNano(0);
+        LocalDateTime startDt = req.startDt();
         LocalDateTime endDt = startDt.plusMinutes(req.stayMinutes());   // 서버가 endDt 계산 (API 명세 R-01)
 
         CreateReservationResult result = procedureCaller.createReservation(
@@ -97,7 +93,7 @@ public class ReservationServiceImpl implements ReservationService {
         return toResponse(row, clock.now());
     }
 
-    /** R-04 예약 취소 → SP_CANCEL_RESERVATION */
+    /** R-04 예약 취소 → SP_CATCHTABLE_COMMAND('CANCEL') */
     @Override
     public StatusResponse cancel(String memberId, Long reservationId) {
         ensureExists(reservationId);
@@ -105,7 +101,7 @@ public class ReservationServiceImpl implements ReservationService {
         return statusOf(reservationId);
     }
 
-    /** R-05 체크인 → SP_CHECK_IN (좌석 '이용중'은 TRG_RESV_SEAT_SYNC 가 처리) */
+    /** R-05 체크인 → SP_CATCHTABLE_COMMAND('CHECK_IN') (좌석 '이용중'은 TRG_RESERVATION 가 처리) */
     @Override
     public StatusResponse checkIn(String memberId, Long reservationId) {
         ensureExists(reservationId);
@@ -113,7 +109,7 @@ public class ReservationServiceImpl implements ReservationService {
         return statusOf(reservationId);
     }
 
-    /** R-06 퇴실 → SP_CHECK_OUT (좌석 '빈자리'는 TRG_RESV_SEAT_SYNC 가 처리) */
+    /** R-06 퇴실 → SP_CATCHTABLE_COMMAND('CHECK_OUT') (좌석 '빈자리'는 TRG_RESERVATION 가 처리) */
     @Override
     public StatusResponse checkOut(String memberId, Long reservationId) {
         ensureExists(reservationId);

@@ -23,7 +23,7 @@ public enum ErrorCode {
     MEMBER_TIME_CONFLICT(HttpStatus.CONFLICT, -20005, "같은 시간에 다른 예약이 있습니다"),
     SEAT_HAS_RESERVATION(HttpStatus.CONFLICT, -20010, "예약이 남아 있는 좌석입니다"),
 
-    OUT_OF_BUSINESS_HOURS(HttpStatus.UNPROCESSABLE_CONTENT, -20001, "영업시간 안에서만 예약할 수 있습니다"),
+    OUT_OF_BUSINESS_HOURS(HttpStatus.UNPROCESSABLE_CONTENT, -20001, "예약할 수 없는 시간입니다 (영업시간·30분 단위·최대 4시간)"),
     OUT_OF_BOOKING_RANGE(HttpStatus.UNPROCESSABLE_CONTENT, -20002, "오늘부터 7일 이내만 예약할 수 있습니다"),
     OVER_CAPACITY(HttpStatus.UNPROCESSABLE_CONTENT, -20003, "이 좌석의 적정인원을 넘었습니다"),
     CHECKIN_WINDOW_CLOSED(HttpStatus.UNPROCESSABLE_CONTENT, -20006, "입실 10분 전부터 15분 후까지 체크인할 수 있습니다"),

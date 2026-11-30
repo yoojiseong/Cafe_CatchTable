@@ -91,7 +91,7 @@ public class CafeQueryServiceImpl implements CafeQueryService {
     }
 
     /**
-     * C-04 예약 가능 시간대 (FR-11) → SP_GET_AVAILABLE_SLOTS (SlotProcedureCaller)
+     * C-04 예약 가능 시간대 (FR-11) → SP_CATCHTABLE_QUERY('SLOTS') (SlotProcedureCaller)
      * 휴무일·기간 밖은 프로시저 호출 전에 걸러 422 로 응답한다.
      */
     @Override

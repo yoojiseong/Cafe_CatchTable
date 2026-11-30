@@ -43,7 +43,7 @@ public class CafeApiController {
         return cafeQueryService.seats(cafeId, zoneId, seatType, extraItem, visitors);
     }
 
-    /** C-04 예약 가능 시간대 → SP_GET_AVAILABLE_SLOTS */
+    /** C-04 예약 가능 시간대 → SP_CATCHTABLE_QUERY('SLOTS') */
     @GetMapping("/{cafeId}/slots")
     public SlotsResponse slots(@PathVariable Long cafeId,
                                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,

@@ -11,6 +11,11 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -141,8 +146,23 @@ class AuthApiTest extends IntegrationTest {
     @DisplayName("A-06 점주 신청")
     class ApplyOwner {
 
+        /**
+         * SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 는 COMMIT 하므로 롤백 테스트에서는
+         * 프로시저와 같은 결과(OWNER INSERT + ROLE 변경)를 테스트 트랜잭션 안에서 만들어 대신한다.
+         * 프로시저 자체는 ProcedureCallerContractTest.ownerRegister 에서 검증한다.
+         */
+        private void stubRegisterOwnerLikeProcedure() {
+            doAnswer(inv -> {
+                String memberId = inv.getArgument(0);
+                jdbc.update("INSERT INTO OWNER (OWNER_ID, BUSINESS_NUM) VALUES (?, ?)", memberId, inv.getArgument(1));
+                jdbc.update("UPDATE MEMBER SET ROLE = 'OWNER' WHERE MEMBER_ID = ?", memberId);
+                return 0;
+            }).when(ownerProcedureCaller).registerOwner(anyString(), anyString());
+        }
+
         @Test
-        void 신청하면_트리거가_ROLE을_OWNER로_바꾸고_세션도_갱신된다() throws Exception {
+        void 신청하면_프로시저가_ROLE을_OWNER로_바꾸고_세션도_갱신된다() throws Exception {
+            stubRegisterOwnerLikeProcedure();
             MockHttpSession session = userSession();
 
             mvc.perform(post("/api/owners").session(session).contentType(MediaType.APPLICATION_JSON).content("""
@@ -152,7 +172,8 @@ class AuthApiTest extends IntegrationTest {
                     .andExpect(jsonPath("$.memberId").value(Fixtures.USER))
                     .andExpect(jsonPath("$.role").value("OWNER"));
 
-            // TRG_OWNER_ROLE 결과가 DB 에 반영됨
+            verify(ownerProcedureCaller).registerOwner(Fixtures.USER, "902-02-00001");
+            // OWNER_REGISTER 결과가 DB 에 반영됨
             assertThat(jdbc.queryForObject("SELECT ROLE FROM MEMBER WHERE MEMBER_ID = ?", String.class, Fixtures.USER))
                     .isEqualTo("OWNER");
             // 세션 role 도 바뀌어 바로 점주 API 를 쓸 수 있음
@@ -167,6 +188,17 @@ class AuthApiTest extends IntegrationTest {
                             """))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("ALREADY_OWNER"));
+            verify(ownerProcedureCaller, never()).registerOwner(anyString(), anyString());
+        }
+
+        @Test
+        void 프로시저가_중복_20011을_돌려주면_409_DUPLICATE_BUSINESS_NUM() throws Exception {
+            // 사전 검사 뒤 다른 요청이 먼저 같은 번호로 등록한 경우
+            doReturn(-20011).when(ownerProcedureCaller).registerOwner(anyString(), anyString());
+            mvc.perform(post("/api/owners").session(userSession()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"businessNum\":\"902-02-00003\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DUPLICATE_BUSINESS_NUM"));
         }
 
         @Test

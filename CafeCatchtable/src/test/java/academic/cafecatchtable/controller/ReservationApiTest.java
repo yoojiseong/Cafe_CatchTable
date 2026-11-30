@@ -53,7 +53,7 @@ class ReservationApiTest extends IntegrationTest {
     }
 
     @Nested
-    @DisplayName("R-01 예약 생성 (SP_CREATE_RESERVATION 은 Mock)")
+    @DisplayName("R-01 예약 생성 (SP_CATCHTABLE_COMMAND('CREATE') 은 Mock)")
     class Create {
 
         @Test
@@ -65,7 +65,7 @@ class ReservationApiTest extends IntegrationTest {
                     .thenReturn(new CreateReservationResult(created, 0));
 
             mvc.perform(post("/api/reservations").session(userSession()).contentType(MediaType.APPLICATION_JSON)
-                            .content(createBody(seatId, "2030-01-02T10:00:45", 90, 2)))   // 초는 버림
+                            .content(createBody(seatId, "2030-01-02T10:00:00", 90, 2)))
                     .andExpect(status().isCreated())
                     .andExpect(header().string("Location", "/api/reservations/" + created))
                     .andExpect(jsonPath("$.reservationId").value(created))
@@ -115,14 +115,38 @@ class ReservationApiTest extends IntegrationTest {
         }
 
         @Test
-        void 이용시간은_1에서_4시간_30분_단위() throws Exception {
-            for (int stay : new int[]{30, 75, 270}) {
+        void 이용시간은_30분에서_4시간_30분_단위() throws Exception {
+            for (int stay : new int[]{0, 20, 45, 75, 270}) {
                 mvc.perform(post("/api/reservations").session(userSession()).contentType(MediaType.APPLICATION_JSON)
                                 .content(createBody(seatId, "2030-01-02T10:00:00", stay, 1)))
                         .andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
             }
             verify(reservationProcedureCaller, never()).createReservation(anyString(), anyLong(), any(), any(), anyInt());
+        }
+
+        @Test
+        void 입실시각은_정각이나_30분만_초는_00() throws Exception {
+            for (String startDt : new String[]{"2030-01-02T10:10:00", "2030-01-02T10:45:00", "2030-01-02T10:00:45"}) {
+                mvc.perform(post("/api/reservations").session(userSession()).contentType(MediaType.APPLICATION_JSON)
+                                .content(createBody(seatId, startDt, 60, 1)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            }
+            verify(reservationProcedureCaller, never()).createReservation(anyString(), anyLong(), any(), any(), anyInt());
+        }
+
+        @Test
+        void 입실_30분_체류_30분도_예약할_수_있다() throws Exception {
+            LocalDateTime start = LocalDateTime.of(2030, 1, 2, 10, 30);
+            long created = fx.reservationAt(Fixtures.USER, seatId, "2030-01-02 10:30", "2030-01-02 11:00", 1, "예약완료");
+            when(reservationProcedureCaller.createReservation(Fixtures.USER, seatId, start, start.plusMinutes(30), 1))
+                    .thenReturn(new CreateReservationResult(created, 0));
+
+            mvc.perform(post("/api/reservations").session(userSession()).contentType(MediaType.APPLICATION_JSON)
+                            .content(createBody(seatId, "2030-01-02T10:30:00", 30, 1)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.endDt").value("2030-01-02T11:00:00"));
         }
 
         @Test
@@ -290,7 +314,7 @@ class ReservationApiTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("RESERVATION 은 프로시저 밖에서 바꿀 수 없다 (TRG_RESV_VALIDATE → ORA-20007)")
+    @DisplayName("RESERVATION 은 프로시저 밖에서 바꿀 수 없다 (TRG_RESERVATION → ORA-20007)")
     void 직접_DML은_트리거가_막는다() {
         long id = fx.reservation(Fixtures.USER, seatId, 24, 1, 1, "예약완료");
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->

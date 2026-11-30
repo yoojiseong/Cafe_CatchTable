@@ -58,7 +58,7 @@ public class OwnerReservationServiceImpl implements OwnerReservationService {
 
     /**
      * O-12 구역 통계 + 인기 좌석 TOP 3
-     *  - 구역별 점유율·회전율·평균 체류분·노쇼율 → SP_ZONE_STATS (StatsProcedureCaller)
+     *  - 구역별 점유율·회전율·평균 체류분·노쇼율 → SP_CATCHTABLE_QUERY('ZONE_STATS') (StatsProcedureCaller)
      *  - 인기 좌석 TOP 3                       → SELECT (OwnerProcedureCaller)
      */
     @Override

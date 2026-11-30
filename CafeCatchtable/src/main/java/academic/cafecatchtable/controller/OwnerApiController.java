@@ -113,7 +113,7 @@ public class OwnerApiController {
         return reservationService.detail(user.memberId(), id);
     }
 
-    /** O-12 구역 통계·인기 좌석 → SP_ZONE_STATS */
+    /** O-12 구역 통계·인기 좌석 → SP_CATCHTABLE_QUERY('ZONE_STATS') */
     @GetMapping("/cafes/{cafeId}/stats")
     public StatsResponse stats(
             SessionUser user, @PathVariable Long cafeId,

@@ -58,7 +58,7 @@ public class AuthApiController {
         return authService.me(user.memberId());
     }
 
-    /** A-06 점주 신청: OWNER INSERT → TRG_OWNER_ROLE 이 ROLE 변경 → 세션 role 도 갱신 */
+    /** A-06 점주 신청: SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 가 OWNER INSERT·ROLE 변경 → 세션 role 도 갱신 */
     @PostMapping("/owners")
     @ResponseStatus(HttpStatus.CREATED)
     public OwnerApplyResponse applyOwner(SessionUser user, @Valid @RequestBody OwnerApplyRequest req,

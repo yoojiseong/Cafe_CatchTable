@@ -95,7 +95,7 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
     /**
      * O-06 구역 삭제 (FR-05, FR-07)
      * 화면에서 확인을 받은 뒤 호출되며, 구역의 좌석까지 함께 DELETE 한다.
-     * 좌석 DELETE 마다 트리거 TRG_SEAT_DELETE_GUARD(DB-T4, BEFORE DELETE ON SEAT)가 실행되어
+     * 좌석 DELETE 마다 트리거 TRG_SEAT_DELETE_GUARD(BEFORE DELETE ON SEAT)가 실행되어
      * 앞으로 유효 예약이 남은 좌석이 하나라도 있으면 ORA-20010 → 전체 롤백 → 409 SEAT_HAS_RESERVATION.
      */
     @Override
@@ -155,7 +155,7 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
 
     /**
      * O-09 좌석 삭제 (FR-07)
-     * DELETE 시 트리거 TRG_SEAT_DELETE_GUARD(DB-T4)가 END_DT > SYSDATE 인 유효 예약을 검사해
+     * DELETE 시 트리거 TRG_SEAT_DELETE_GUARD가 END_DT > SYSDATE 인 유효 예약을 검사해
      * 있으면 ORA-20010 → GlobalExceptionHandler 가 409 SEAT_HAS_RESERVATION 으로 바꾼다.
      */
     @Override

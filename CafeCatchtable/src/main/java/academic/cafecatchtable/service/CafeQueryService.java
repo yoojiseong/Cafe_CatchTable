@@ -19,6 +19,6 @@ public interface CafeQueryService {
     /** C-03 좌석 조회 + 현재 상태(빈자리·예약됨·이용중·사용중지) */
     List<SeatResponse> seats(Long cafeId, Long zoneId, String seatType, String extraItem, Integer visitors);
 
-    /** C-04 예약 가능 시간대 → SP_GET_AVAILABLE_SLOTS */
+    /** C-04 예약 가능 시간대 → SP_CATCHTABLE_QUERY('SLOTS') */
     SlotsResponse slots(Long cafeId, LocalDate date, int visitors);
 }

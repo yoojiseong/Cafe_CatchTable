@@ -212,7 +212,7 @@ class OwnerApiTest extends IntegrationTest {
 
             assertThat(fx.count("SELECT COUNT(*) FROM ZONE WHERE ZONE_ID = ?", zoneId)).isZero();
             assertThat(fx.count("SELECT COUNT(*) FROM SEAT WHERE SEAT_ID = ?", seatId)).isZero();
-            // FK_RESV_SEAT ON DELETE CASCADE + TRG_RESV_HISTORY 'DELETE' 이력
+            // FK_RESV_SEAT ON DELETE CASCADE + TRG_RESERVATION 'DELETE' 이력
             assertThat(fx.count("SELECT COUNT(*) FROM RESERVATION WHERE RESERVATION_ID = ?", pastResv)).isZero();
             assertThat(fx.count("SELECT COUNT(*) FROM RESERVATION_LOG WHERE RESERVATION_ID = ? AND ACTION = 'DELETE'",
                     pastResv)).isEqualTo(1);
@@ -302,7 +302,7 @@ class OwnerApiTest extends IntegrationTest {
         }
 
         @Test
-        void 사용중지_좌석에는_예약을_넣을_수_없다_TRG_RESV_VALIDATE() {
+        void 사용중지_좌석에는_예약을_넣을_수_없다_TRG_RESERVATION() {
             jdbc.update("UPDATE SEAT SET STATUS = '사용중지' WHERE SEAT_ID = ?", seatId);
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                             fx.reservation(Fixtures.USER, seatId, 24, 1, 1, "예약완료"))
@@ -385,7 +385,7 @@ class OwnerApiTest extends IntegrationTest {
     }
 
     @Nested
-    @DisplayName("O-12 통계 (SP_ZONE_STATS 는 Mock, 인기 좌석은 실제 SP_POPULAR_SEATS)")
+    @DisplayName("O-12 통계 (SP_CATCHTABLE_QUERY('ZONE_STATS') 는 Mock, 인기 좌석은 실제 SP_CATCHTABLE_QUERY('POPULAR_SEATS'))")
     class Stats {
 
         @Test

@@ -12,7 +12,7 @@ import java.util.List;
  */
 public interface ReservationService {
 
-    /** R-01 예약 생성 → SP_CREATE_RESERVATION */
+    /** R-01 예약 생성 → SP_CATCHTABLE_COMMAND('CREATE') */
     ReservationResponse create(String memberId, CreateRequest req);
 
     /** R-02 내 예약 목록 (type = active | past | 생략), 최신순 */
@@ -21,12 +21,12 @@ public interface ReservationService {
     /** R-03 예약 상세: 본인 예약만 */
     ReservationResponse detail(String memberId, Long reservationId);
 
-    /** R-04 예약 취소 → SP_CANCEL_RESERVATION */
+    /** R-04 예약 취소 → SP_CATCHTABLE_COMMAND('CANCEL') */
     StatusResponse cancel(String memberId, Long reservationId);
 
-    /** R-05 체크인 → SP_CHECK_IN */
+    /** R-05 체크인 → SP_CATCHTABLE_COMMAND('CHECK_IN') */
     StatusResponse checkIn(String memberId, Long reservationId);
 
-    /** R-06 퇴실 → SP_CHECK_OUT */
+    /** R-06 퇴실 → SP_CATCHTABLE_COMMAND('CHECK_OUT') */
     StatusResponse checkOut(String memberId, Long reservationId);
 }

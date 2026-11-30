@@ -31,7 +31,8 @@ public class Fixtures {
         member(OTHER_USER, "다른회원", "010-1000-0002");
         member(OWNER, "테스트점주", "010-2000-0001");
         member(OTHER_OWNER, "다른점주", "010-2000-0002");
-        // OWNER INSERT → TRG_OWNER_ROLE 이 MEMBER.ROLE 을 'OWNER' 로 바꾼다
+        // 점주 등록 프로시저(OWNER_REGISTER)는 COMMIT 하므로 쓰지 않고, 같은 결과(ROLE + OWNER 행)를 직접 만든다
+        jdbc.update("UPDATE MEMBER SET ROLE = 'OWNER' WHERE MEMBER_ID IN (?, ?)", OWNER, OTHER_OWNER);
         jdbc.update("INSERT INTO OWNER (OWNER_ID, BUSINESS_NUM) VALUES (?, ?)", OWNER, "901-01-00001");
         jdbc.update("INSERT INTO OWNER (OWNER_ID, BUSINESS_NUM) VALUES (?, ?)", OTHER_OWNER, "901-01-00002");
     }
@@ -68,7 +69,7 @@ public class Fixtures {
 
     /**
      * 예약 행을 직접 넣는다 (프로시저 결과를 흉내 낼 때 사용).
-     * RESERVATION 은 TRG_RESV_VALIDATE 가 PKG_RESV_DML.G_ALLOWED 로 직접 DML 을 막으므로,
+     * RESERVATION 은 TRG_RESERVATION 가 PKG_RESV_DML.G_ALLOWED 로 직접 DML 을 막으므로,
      * 같은 세션(=테스트 트랜잭션의 커넥션)에서 잠깐 TRUE 로 바꾼다. 정원·사용중지 검사는 그대로 적용된다.
      *
      * @param startOffsetHours SYSDATE 기준 시작 시각(시간 단위, 음수면 과거)
@@ -81,7 +82,7 @@ public class Fixtures {
             long id = insert("INSERT INTO RESERVATION (MEMBER_ID, SEAT_ID, START_DT, END_DT, VISITOR_COUNT, STATUS)"
                             + " VALUES (?, ?, TRUNC(SYSDATE + ?/24, 'MI'), TRUNC(SYSDATE + ?/24, 'MI'), ?, ?)",
                     "RESERVATION_ID", memberId, seatId, startOffsetHours, startOffsetHours + hours, visitors, status);
-            // 이용중·이용완료는 실제 입실·퇴실 시각도 채운다 (STATUS 는 그대로라 TRG_RESV_SEAT_SYNC 는 실행되지 않음)
+            // 이용중·이용완료는 실제 입실·퇴실 시각도 채운다 (STATUS 는 그대로라 TRG_RESERVATION 는 실행되지 않음)
             if ("이용중".equals(status)) {
                 jdbc.update("UPDATE RESERVATION SET ACTUAL_IN = START_DT WHERE RESERVATION_ID = ?", id);
             } else if ("이용완료".equals(status)) {

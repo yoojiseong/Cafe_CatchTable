@@ -10,7 +10,7 @@ import org.springframework.data.domain.Persistable;
  * OWNER (FR-03)
  * 컬럼: OWNER_ID(PK, = MEMBER.MEMBER_ID) / BUSINESS_NUM(UNIQUE, 000-00-00000)
  *
- * INSERT 되면 트리거 TRG_OWNER_ROLE(DB-T5, AFTER INSERT ON OWNER)이 MEMBER.ROLE 을 'OWNER' 로 바꾼다.
+ * 앱은 직접 INSERT 하지 않는다. SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 가 OWNER INSERT 와 MEMBER.ROLE='OWNER' 변경을 한 번에 한다 (조회만 JPA).
  * → 앱에서 MEMBER.ROLE 을 직접 UPDATE 하지 않는다.
  */
 @Entity
