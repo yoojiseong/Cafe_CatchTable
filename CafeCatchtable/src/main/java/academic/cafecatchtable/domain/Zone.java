@@ -5,10 +5,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * ZONE (FR-05)
- * 컬럼: ZONE_ID(PK) / CAFE_ID(FK → CAFE) / ZONE_NAME
- */
 @Entity
 @Table(name = "ZONE")
 @Getter
