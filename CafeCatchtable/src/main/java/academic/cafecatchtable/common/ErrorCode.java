@@ -22,6 +22,7 @@ public enum ErrorCode {
     RESV_TIME_CONFLICT(HttpStatus.CONFLICT, -20004, "이미 예약된 시간입니다"),
     MEMBER_TIME_CONFLICT(HttpStatus.CONFLICT, -20005, "같은 시간에 다른 예약이 있습니다"),
     SEAT_HAS_RESERVATION(HttpStatus.CONFLICT, -20010, "예약이 남아 있는 좌석입니다"),
+    SEAT_IN_USE(HttpStatus.CONFLICT, -20011, "이용 중인 좌석은 상태를 바꿀 수 없습니다"),
 
     OUT_OF_BUSINESS_HOURS(HttpStatus.UNPROCESSABLE_CONTENT, -20001, "예약할 수 없는 시간입니다 (영업시간·30분 단위·최대 4시간)"),
     OUT_OF_BOOKING_RANGE(HttpStatus.UNPROCESSABLE_CONTENT, -20002, "오늘부터 7일 이내만 예약할 수 있습니다"),
@@ -47,7 +48,7 @@ public enum ErrorCode {
     public Integer dbCode() { return dbCode; }
     public String message() { return message; }
 
-    /** -20001 ~ -20010 → ErrorCode. 정의되지 않은 번호면 null. */
+    /** -20001 ~ -20011 → ErrorCode. 정의되지 않은 번호면 null. */
     public static ErrorCode fromDbCode(int dbCode) {
         for (ErrorCode c : values()) {
             if (c.dbCode != null && c.dbCode == dbCode) return c;

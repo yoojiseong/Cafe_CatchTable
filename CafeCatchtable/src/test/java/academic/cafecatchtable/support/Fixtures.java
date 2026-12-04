@@ -94,6 +94,17 @@ public class Fixtures {
         }
     }
 
+    /**
+     * 좌석을 '이용중'으로 만든다 (체크인 결과를 흉내 낼 때 사용).
+     * TRG_SEAT 가 프로시저 밖에서 '이용중'으로 바꾸는 것을 막으므로 같은 세션에서 G_ALLOWED 를 잠깐 켠다.
+     */
+    public void seatInUse(long seatId) {
+        jdbc.update("BEGIN PKG_RESV_DML.G_ALLOWED := TRUE; "
+                + "UPDATE SEAT SET STATUS = '이용중' WHERE SEAT_ID = ?; "
+                + "PKG_RESV_DML.G_ALLOWED := FALSE; "
+                + "EXCEPTION WHEN OTHERS THEN PKG_RESV_DML.G_ALLOWED := FALSE; RAISE; END;", seatId);
+    }
+
     /** 특정 날짜·시각에 예약 행을 넣는다 (O-10 일일 조회, 인기 좌석 등) */
     public long reservationAt(String memberId, long seatId, String startDt, String endDt, int visitors, String status) {
         jdbc.execute("BEGIN PKG_RESV_DML.G_ALLOWED := TRUE; END;");

@@ -45,7 +45,7 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     boolean existsByZoneIdAndSeatNumAndSeatIdNot(Long zoneId, String seatNum, Long seatId);
 
     /**
-     * 즉시 DELETE 실행 → 행마다 TRG_SEAT_DELETE_GUARD(BEFORE DELETE ON SEAT)가 돌아
+     * 즉시 DELETE 실행 → 행마다 TRG_SEAT(BEFORE DELETE ON SEAT)가 돌아
      * 유효 예약이 남은 좌석이면 ORA-20010 으로 실패한다.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

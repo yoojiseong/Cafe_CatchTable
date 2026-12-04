@@ -287,11 +287,21 @@ class OwnerApiTest extends IntegrationTest {
 
         @Test
         void 이용중인_좌석은_사용재개_요청으로_빈자리가_되지_않는다() throws Exception {
-            jdbc.update("UPDATE SEAT SET STATUS = '이용중' WHERE SEAT_ID = ?", seatId);
+            fx.seatInUse(seatId);
             mvc.perform(put("/api/owner/seats/{id}", seatId).session(ownerSession())
                             .contentType(MediaType.APPLICATION_JSON).content(seatBody("A-1", 2, "빈자리")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.currentStatus").value("이용중"));
+        }
+
+        @Test
+        void 이용중인_좌석을_사용중지로_바꾸면_409_dbCode_20011_TRG_SEAT() throws Exception {
+            fx.seatInUse(seatId);
+            mvc.perform(put("/api/owner/seats/{id}", seatId).session(ownerSession())
+                            .contentType(MediaType.APPLICATION_JSON).content(seatBody("A-1", 2, "사용중지")))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("SEAT_IN_USE"))
+                    .andExpect(jsonPath("$.dbCode").value(-20011));
         }
 
         @Test
@@ -385,7 +395,7 @@ class OwnerApiTest extends IntegrationTest {
     }
 
     @Nested
-    @DisplayName("O-12 통계 (SP_CATCHTABLE_QUERY('ZONE_STATS') 는 Mock, 인기 좌석은 실제 SP_CATCHTABLE_QUERY('POPULAR_SEATS'))")
+    @DisplayName("O-12 통계 (StatsQuery 는 Mock, 인기 좌석은 실제 OwnerReservationQuery)")
     class Stats {
 
         @Test
@@ -406,7 +416,7 @@ class OwnerApiTest extends IntegrationTest {
 
             LocalDate from = LocalDate.of(2030, 4, 1);
             LocalDate to = LocalDate.of(2030, 4, 7);
-            when(statsProcedureCaller.getZoneStats(cafeId, from.atStartOfDay(), to.plusDays(1).atStartOfDay()))
+            when(statsQuery.getZoneStats(cafeId, from.atStartOfDay(), to.plusDays(1).atStartOfDay()))
                     .thenReturn(List.of(new ZoneStatRow("1층", 7L, 60.0, 12.5, 1.75, 14.29)));
 
             mvc.perform(get("/api/owner/cafes/{id}/stats", cafeId).session(ownerSession())
@@ -425,13 +435,13 @@ class OwnerApiTest extends IntegrationTest {
         @Test
         void 기간을_생략하면_오늘까지_최근_7일() throws Exception {
             LocalDate today = jdbc.queryForObject("SELECT TRUNC(SYSDATE) FROM DUAL", java.sql.Date.class).toLocalDate();
-            when(statsProcedureCaller.getZoneStats(anyLong(), any(), any())).thenReturn(List.of());
+            when(statsQuery.getZoneStats(anyLong(), any(), any())).thenReturn(List.of());
 
             mvc.perform(get("/api/owner/cafes/{id}/stats", cafeId).session(ownerSession()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.from").value(today.minusDays(6).toString()))
                     .andExpect(jsonPath("$.to").value(today.toString()));
-            verify(statsProcedureCaller).getZoneStats(cafeId, today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay());
+            verify(statsQuery).getZoneStats(cafeId, today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay());
         }
 
         @Test
@@ -439,7 +449,7 @@ class OwnerApiTest extends IntegrationTest {
             mvc.perform(get("/api/owner/cafes/{id}/stats", cafeId).session(ownerSession())
                             .param("from", "2030-04-08").param("to", "2030-04-07"))
                     .andExpect(status().isBadRequest());
-            verify(statsProcedureCaller, never()).getZoneStats(anyLong(), any(), any());
+            verify(statsQuery, never()).getZoneStats(anyLong(), any(), any());
         }
     }
 }

@@ -15,6 +15,6 @@ public interface OwnerReservationService {
     /** O-11 예약자 상세. 다른 점주 카페의 예약이면 403 */
     OwnerReservationResponse detail(String ownerId, Long reservationId);
 
-    /** O-12 구역 통계(SP_CATCHTABLE_QUERY('ZONE_STATS')) + 인기 좌석 TOP 3 */
+    /** O-12 구역 통계(StatsQuery (PreparedStatement)) + 인기 좌석 TOP 3 */
     StatsResponse stats(String ownerId, Long cafeId, LocalDate from, LocalDate to);
 }

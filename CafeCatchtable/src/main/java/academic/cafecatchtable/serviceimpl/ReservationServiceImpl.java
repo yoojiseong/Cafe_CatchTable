@@ -41,7 +41,7 @@ public class ReservationServiceImpl implements ReservationService {
         this.clock = clock;
     }
 
-    /** R-01 예약 생성 → SP_CATCHTABLE_COMMAND('CREATE') */
+    /** R-01 예약 생성 → SP_RESERVE */
     @Override
     public ReservationResponse create(String memberId, CreateRequest req) {
         // 30분 단위·정각/30분 입실·30~240분 검사는 CreateRequest 의 Bean Validation 이 먼저 한다 (v3 FR-12).
@@ -93,7 +93,7 @@ public class ReservationServiceImpl implements ReservationService {
         return toResponse(row, clock.now());
     }
 
-    /** R-04 예약 취소 → SP_CATCHTABLE_COMMAND('CANCEL') */
+    /** R-04 예약 취소 → SP_RESERVATION_STATUS('CANCEL') */
     @Override
     public StatusResponse cancel(String memberId, Long reservationId) {
         ensureExists(reservationId);
@@ -101,7 +101,7 @@ public class ReservationServiceImpl implements ReservationService {
         return statusOf(reservationId);
     }
 
-    /** R-05 체크인 → SP_CATCHTABLE_COMMAND('CHECK_IN') (좌석 '이용중'은 TRG_RESERVATION 가 처리) */
+    /** R-05 체크인 → SP_RESERVATION_STATUS('CHECK_IN') (좌석 '이용중'은 TRG_RESERVATION 가 처리) */
     @Override
     public StatusResponse checkIn(String memberId, Long reservationId) {
         ensureExists(reservationId);
@@ -109,7 +109,7 @@ public class ReservationServiceImpl implements ReservationService {
         return statusOf(reservationId);
     }
 
-    /** R-06 퇴실 → SP_CATCHTABLE_COMMAND('CHECK_OUT') (좌석 '빈자리'는 TRG_RESERVATION 가 처리) */
+    /** R-06 퇴실 → SP_RESERVATION_STATUS('CHECK_OUT') (좌석 '빈자리'는 TRG_RESERVATION 가 처리) */
     @Override
     public StatusResponse checkOut(String memberId, Long reservationId) {
         ensureExists(reservationId);

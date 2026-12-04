@@ -68,7 +68,7 @@ public class OwnerApiController {
         return storeService.renameZone(user.memberId(), zoneId, req);
     }
 
-    /** O-06 구역 삭제 (좌석 포함, TRG_SEAT_DELETE_GUARD 적용) */
+    /** O-06 구역 삭제 (좌석 포함, TRG_SEAT 적용) */
     @DeleteMapping("/zones/{zoneId}")
     public ResponseEntity<Void> deleteZone(SessionUser user, @PathVariable Long zoneId) {
         storeService.deleteZone(user.memberId(), zoneId);
@@ -90,7 +90,7 @@ public class OwnerApiController {
         return storeService.updateSeat(user.memberId(), seatId, req);
     }
 
-    /** O-09 좌석 삭제 (TRG_SEAT_DELETE_GUARD 적용) */
+    /** O-09 좌석 삭제 (TRG_SEAT 적용) */
     @DeleteMapping("/seats/{seatId}")
     public ResponseEntity<Void> deleteSeat(SessionUser user, @PathVariable Long seatId) {
         storeService.deleteSeat(user.memberId(), seatId);
@@ -113,7 +113,7 @@ public class OwnerApiController {
         return reservationService.detail(user.memberId(), id);
     }
 
-    /** O-12 구역 통계·인기 좌석 → SP_CATCHTABLE_QUERY('ZONE_STATS') */
+    /** O-12 구역 통계·인기 좌석 → StatsQuery (PreparedStatement) */
     @GetMapping("/cafes/{cafeId}/stats")
     public StatsResponse stats(
             SessionUser user, @PathVariable Long cafeId,

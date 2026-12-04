@@ -10,8 +10,10 @@
 
 | 구분 | 사용 기술 | 담당하는 기능 | 선택 이유 |
 |---|---|---|---|
-| **JPA** (Spring Data JPA + Hibernate) | `@Entity`, `JpaRepository`, JPQL | 회원가입·로그인, 카페·구역·좌석 등록/수정/삭제, 카페·좌석 검색, 내 예약 목록 | 단순 CRUD와 조인 조회가 대부분이라 SQL을 반복해서 쓰지 않아도 된다. 엔티티 변경 감지로 UPDATE가 자동으로 만들어진다 |
-| **JDBC** (`DataSource`, `CallableStatement`, `JdbcTemplate`) | `{call SP_CATCHTABLE_COMMAND(...)}`, `{call SP_CATCHTABLE_QUERY(...)}`, `SELECT SYSDATE FROM DUAL` | 예약 생성·취소·체크인·퇴실, 점주 등록, 예약 가능 슬롯, 점주 예약 조회, 구역 통계, 인기 좌석, DB 시각 | 동시성 잠금, 시간 규칙, 상태 전이 같은 핵심 규칙을 **DB 저장 프로시저**가 책임지게 했다. 프로시저 호출과 OUT 파라미터·REF CURSOR 처리는 JDBC로 직접 다루는 편이 명확하다 |
+| **JPA** (Spring Data JPA + Hibernate) | `@Entity`, `JpaRepository`, JPQL | 회원가입·로그인, 점주 신청, 카페·구역·좌석 등록/수정/삭제, 카페·좌석 검색, 내 예약 목록 | 단순 CRUD와 조인 조회가 대부분이라 SQL을 반복해서 쓰지 않아도 된다. 엔티티 변경 감지로 UPDATE가 자동으로 만들어진다 |
+| **JDBC** — `CallableStatement` | `{call SP_RESERVE(...)}`, `{call SP_RESERVATION_STATUS(...)}` | 예약 생성·취소·체크인·퇴실 | 잠금·시간 규칙·상태 전이·트리거 연쇄를 **DB 저장 프로시저**가 한 트랜잭션으로 책임진다. OUT 파라미터는 JDBC로 직접 다루는 편이 명확하다 |
+| **JDBC** — `PreparedStatement` | 직접 작성한 SELECT (CTE, `CONNECT BY`, 집계, `FETCH FIRST`) | 예약 가능 슬롯, 점주 일일 예약·상세, 구역 통계, 인기 좌석 | JPQL로 표현하기 어려운 Oracle 전용 SQL(시간 슬롯 생성, 점유율 계산)을 그대로 쓴다 |
+| **JDBC** — `JdbcTemplate` | `SELECT SYSDATE FROM DUAL` | DB 시각 | 시각 기준을 DB 서버에 맞춘다 |
 
 ```
 브라우저(HTML/JS, fetch)
@@ -19,8 +21,9 @@
    ▼
 Controller ── Service ──┬── Repository (JPA) ──────── Hibernate ── PreparedStatement ──┐
                         │                                                              │
-                        ├── ProcedureCaller (JDBC) ── CallableStatement ───────────────┤──► Oracle
+                        ├── ReservationProcedureCaller ── CallableStatement ───────────┤──► Oracle
                         │                                                              │     (프로시저 2개·트리거 2개)
+                        ├── *Query (JDBC) ── PreparedStatement ────────────────────────┤
                         └── DbClock (JdbcTemplate) ── Statement ───────────────────────┘
 ```
 
@@ -28,7 +31,7 @@ Controller ── Service ──┬── Repository (JPA) ───────
 |---|---|
 | `domain` | JPA 엔티티 6개: `Member`, `Owner`, `Cafe`, `Zone`, `Seat`, `Reservation` |
 | `repository` | `JpaRepository` 6개 |
-| `jdbc` | 순수 JDBC 호출 클래스: `CatchtableProcedure`(공통), `ReservationProcedureCaller`, `SlotProcedureCaller`, `StatsProcedureCaller`, `OwnerProcedureCaller` |
+| `jdbc` | 순수 JDBC 클래스: 프로시저 호출 `CatchtableProcedure`(공통)·`ReservationProcedureCaller`, 조회 `SlotQuery`·`StatsQuery`·`OwnerReservationQuery` |
 | `service` / `serviceimpl` | 업무 규칙. JPA와 JDBC 중 필요한 것을 골라 호출한다 |
 
 ### 연결 설정 (`application.properties`)
@@ -107,7 +110,7 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
                          @Param("seatType") String seatType, @Param("extraItem") String extraItemPattern,
                          @Param("visitors") Integer visitors);
 
-    // 즉시 DELETE (flush 를 기다리지 않음) → 트리거 TRG_SEAT_DELETE_GUARD 가 바로 실행된다
+    // 즉시 DELETE (flush 를 기다리지 않음) → 트리거 TRG_SEAT 가 바로 실행된다
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Seat s where s.seatId = :seatId")
     int deleteNow(@Param("seatId") Long seatId);
@@ -123,7 +126,7 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 | 회원가입 (A-01) | FR-01 | `existsById` → `saveAndFlush(Member.newUser(...))`, 비밀번호는 BCrypt로 암호화 | SELECT, INSERT |
 | 아이디 중복 확인 (A-02) | FR-01 | `existsById` | SELECT |
 | 로그인·내 정보 (A-03, A-05) | FR-02 | `findById` 로 읽은 뒤 `passwordEncoder.matches` 로 확인 | SELECT |
-| 점주 신청 사전 검사·권한 재조회 (A-06) | FR-03 | `existsById`, `existsByBusinessNum`, `findRoleById` (등록 자체는 프로시저) | SELECT |
+| 점주 신청 (A-06) | FR-03 | `existsById`, `existsByBusinessNum` → `saveAndFlush(Owner.of(...))` + `updateRole` 을 **한 `@Transactional`** 로 묶음 | SELECT, INSERT, UPDATE |
 | 카페 상세·내 카페 목록 (C-02, O-01) | FR-04 | `findById`, `findByOwnerIdOrderByCafeNameAsc`, `findByCafeIdOrderByZoneIdAsc` | SELECT |
 | 카페 등록·수정 (O-02, O-03) | FR-04 | `save()` / 엔티티 `update()` 후 커밋 때 **변경 감지(dirty checking)** | INSERT, UPDATE |
 | 구역 추가·이름 변경·삭제 (O-04~06) | FR-05 | `save`, `rename`, `deleteAllInZoneNow` + `deleteNow` | INSERT, UPDATE, DELETE |
@@ -150,11 +153,11 @@ select m1_0.member_id, m1_0.name, m1_0.password, m1_0.phone, m1_0.role
   from member m1_0
  where m1_0.member_id=?
 
--- findRoleById(memberId) : 점주 등록 프로시저 실행 뒤 바뀐 ROLE 다시 읽기 (A-06)
-select m1_0.role from member m1_0 where m1_0.member_id=?
+-- updateRole(memberId, 'OWNER') : 점주 신청 (A-06) — @Modifying JPQL
+update member m1_0 set m1_0.role=? where m1_0.member_id=?
 ```
 
-#### ② 점주 (OWNER) — 점주 신청 사전 검사
+#### ② 점주 (OWNER) — 점주 신청
 
 ```sql
 -- existsById(memberId) : 이미 점주인지 (409 ALREADY_OWNER)
@@ -162,7 +165,12 @@ select count(*) from owner o1_0 where o1_0.owner_id=?
 
 -- existsByBusinessNum(businessNum) : 사업자등록번호 중복 (409 DUPLICATE_BUSINESS_NUM)
 select o1_0.owner_id from owner o1_0 where o1_0.business_num=? fetch first ? rows only
+
+-- saveAndFlush(Owner.of(memberId, businessNum)) : 점주 등록
+insert into owner (business_num, owner_id) values (?, ?)
 ```
+
+점주 신청은 `insert into owner` 와 `update member ... role` 이 **같은 트랜잭션**에서 실행된다. 둘 중 하나가 실패하면(동시 신청으로 UNIQUE 위반 → 409) 둘 다 롤백된다.
 
 `existsBy...` 메서드는 `fetch first ? rows only` (1행)로 바뀐다. 하나만 찾으면 바로 멈춘다.
 
@@ -220,7 +228,7 @@ insert into zone (cafe_id, zone_name, zone_id) values (?, ?, default)
 update zone set cafe_id=?, zone_name=? where zone_id=?
 
 -- deleteAllInZoneNow(zoneId) + deleteNow(zoneId) : 구역 삭제 (O-06)
-delete from seat s1_0 where s1_0.zone_id=?      -- → 트리거 TRG_SEAT_DELETE_GUARD
+delete from seat s1_0 where s1_0.zone_id=?      -- → 트리거 TRG_SEAT
 delete from zone z1_0 where z1_0.zone_id=?
 ```
 
@@ -270,7 +278,7 @@ update seat
  where seat_id=?
 
 -- deleteNow(seatId) : 좌석 삭제 (O-09)
-delete from seat s1_0 where s1_0.seat_id=?       -- → 트리거 TRG_SEAT_DELETE_GUARD
+delete from seat s1_0 where s1_0.seat_id=?       -- → 트리거 TRG_SEAT
 ```
 
 #### ⑥ 예약 (RESERVATION) — 읽기 전용 조회
@@ -340,8 +348,8 @@ RESERVATION에는 JPA가 만드는 INSERT/UPDATE/DELETE가 없다. 예약 변경
 
 | 테이블 | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| MEMBER | 3 | 1 | – | – |
-| OWNER | 2 | – (프로시저) | – (프로시저) | – |
+| MEMBER | 2 | 1 | 1 | – |
+| OWNER | 2 | 1 | – | – |
 | CAFE | 3 | 1 | 1 | – |
 | ZONE | 2 | 1 | 1 | 1 |
 | SEAT | 5 | 1 | 1 | 2 (좌석 1개 / 구역 전체) |
@@ -379,27 +387,27 @@ public SeatResponse updateSeat(String ownerId, Long seatId, SeatRequest req) {
 
 ### (1) 저장 프로시저 호출 — `CallableStatement`
 
-데이터를 바꾸는 예약 기능은 모두 `SP_CATCHTABLE_COMMAND` 하나를 `p_action` 만 바꿔 호출한다.
+예약을 바꾸는 기능은 프로시저 2개로 처리한다(자세한 사례는 보고서 2장).
 
 ```java
 // jdbc/CatchtableProcedure.java — 호출 문장과 인자 순서를 한곳에서 관리
-static final String COMMAND_SQL = "{call SP_CATCHTABLE_COMMAND(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)}";
-static final int COMMAND_OUT_ID = 9;        // OUT p_out_id      (새 예약번호)
-static final int COMMAND_RESULT_CODE = 10;  // OUT p_result_code (0 성공, -200xx 실패)
+static final String RESERVE_SQL = "{call SP_RESERVE(?, ?, ?, ?, ?, ?, ?)}";
+static final int RESERVE_OUT_ID = 6;          // OUT p_reservation_id (새 예약번호)
+static final int RESERVE_RESULT_CODE = 7;     // OUT p_result_code    (0 성공, -200xx 실패)
 
-static void bindCommand(CallableStatement cs, String action, String memberId, Long reservationId,
-                        Long seatId, LocalDateTime startDt, LocalDateTime endDt,
-                        Integer visitorCount, String businessNum) throws SQLException {
-    cs.setString(1, action);
-    setString(cs, 2, memberId);          // null 이면 cs.setNull(2, Types.VARCHAR)
-    setLong(cs, 3, reservationId);
-    setLong(cs, 4, seatId);
-    setTimestamp(cs, 5, startDt);        // LocalDateTime → java.sql.Timestamp → Oracle DATE
-    setTimestamp(cs, 6, endDt);
-    setInt(cs, 7, visitorCount);
-    setString(cs, 8, businessNum);
-    cs.registerOutParameter(COMMAND_OUT_ID, Types.NUMERIC);
-    cs.registerOutParameter(COMMAND_RESULT_CODE, Types.INTEGER);
+static final String STATUS_SQL = "{call SP_RESERVATION_STATUS(?, ?, ?, ?, ?)}";
+static final int STATUS_PROCESSED = 4;        // OUT p_processed      (바뀐 건수)
+static final int STATUS_RESULT_CODE = 5;      // OUT p_result_code
+
+static void bindReserve(CallableStatement cs, String memberId, Long seatId,
+                        LocalDateTime startDt, LocalDateTime endDt, int visitorCount) throws SQLException {
+    cs.setString(1, memberId);
+    cs.setLong(2, seatId);
+    setTimestamp(cs, 3, startDt);        // LocalDateTime → java.sql.Timestamp → Oracle DATE
+    setTimestamp(cs, 4, endDt);
+    cs.setInt(5, visitorCount);
+    cs.registerOutParameter(RESERVE_OUT_ID, Types.NUMERIC);
+    cs.registerOutParameter(RESERVE_RESULT_CODE, Types.INTEGER);
 }
 ```
 
@@ -408,17 +416,17 @@ static void bindCommand(CallableStatement cs, String action, String memberId, Lo
 public CreateReservationResult createReservation(String memberId, Long seatId,
                                                  LocalDateTime startDt, LocalDateTime endDt, int visitorCount) {
     try (Connection con = dataSource.getConnection();                  // ① 풀에서 커넥션
-         CallableStatement cs = con.prepareCall(COMMAND_SQL)) {        // ② 호출 문장 준비
+         CallableStatement cs = con.prepareCall(RESERVE_SQL)) {        // ② 호출 문장 준비
 
-        bindCommand(cs, CREATE, memberId, null, seatId, startDt, endDt, visitorCount, null);  // ③ IN/OUT 바인딩
+        bindReserve(cs, memberId, seatId, startDt, endDt, visitorCount);   // ③ IN/OUT 바인딩
         cs.execute();                                                  // ④ 실행 (프로시저가 COMMIT)
 
-        long id = cs.getLong(COMMAND_OUT_ID);                          // ⑤ OUT 값 읽기
-        Long reservationId = cs.wasNull() ? null : id;
-        return new CreateReservationResult(reservationId, cs.getInt(COMMAND_RESULT_CODE));
+        long id = cs.getLong(RESERVE_OUT_ID);                          // ⑤ OUT 값 읽기
+        Long reservationId = cs.wasNull() ? null : id;                 //    실패하면 NULL
+        return new CreateReservationResult(reservationId, cs.getInt(RESERVE_RESULT_CODE));
 
     } catch (SQLException e) {                                         // 접속 오류 등 → 500
-        throw new RuntimeException("SP_CATCHTABLE_COMMAND(CREATE) 호출 실패", e);
+        throw new RuntimeException("SP_RESERVE 호출 실패", e);
     }                                                                  // ⑥ try-with-resources 로 자동 close
 }
 ```
@@ -427,25 +435,61 @@ public CreateReservationResult createReservation(String memberId, Long seatId,
 - 프로시저가 직접 `COMMIT`/`ROLLBACK` 한다. 그래서 이 기능의 서비스 메서드에는 `@Transactional` 을 걸지 않았다.
 - `dataSource.getConnection()` 으로 받은 독립 커넥션에서 호출한다. JPA 트랜잭션과 섞이지 않는다.
 
-### (2) 조회 프로시저 — REF CURSOR를 `ResultSet` 으로
+### (2) 직접 작성한 SQL 조회 — `PreparedStatement`
+
+JPQL로 쓰기 어려운 Oracle SQL(시간 슬롯 생성 `CONNECT BY LEVEL`, CTE 여러 개로 계산하는 통계, `FETCH FIRST`)은 Java 안에 SQL 문자열로 두고 `PreparedStatement` 로 실행한다. 바인드 값은 `CAST(? AS DATE)` 로 받아 DATE 연산(일수 차이 × 24 = 시간)이 그대로 되게 했다.
 
 ```java
-static final String QUERY_SQL = "{call SP_CATCHTABLE_QUERY(?, ?, ?, ?, ?, ?, ?)}";   // OUT 7 = SYS_REFCURSOR
+// jdbc/OwnerReservationQuery.java — O-12 인기 좌석 TOP 3
+static final String TOP_SEATS_SQL = """
+        SELECT s.SEAT_ID, s.SEAT_NUM, z.ZONE_NAME, COUNT(*) AS RESV_COUNT
+          FROM RESERVATION r
+          JOIN SEAT s ON s.SEAT_ID = r.SEAT_ID
+          JOIN ZONE z ON z.ZONE_ID = s.ZONE_ID
+         WHERE z.CAFE_ID   = ?
+           AND r.START_DT >= CAST(? AS DATE)
+           AND r.START_DT <  CAST(? AS DATE)
+           AND r.STATUS   <> '예약취소'
+         GROUP BY s.SEAT_ID, s.SEAT_NUM, z.ZONE_NAME
+         ORDER BY RESV_COUNT DESC, s.SEAT_NUM
+         FETCH FIRST 3 ROWS ONLY
+        """;
 
-// OwnerProcedureCaller.findTopSeats — 조회 전용이라 JdbcTemplate.execute 로 호출 (진행 중인 트랜잭션 커넥션 사용)
-return jdbcTemplate.execute(QUERY_SQL, (CallableStatementCallback<List<PopularSeat>>) cs -> {
-    bindQuery(cs, POPULAR_SEATS, cafeId, null, from.atStartOfDay(), to.plusDays(1).atStartOfDay(), null);
-    cs.execute();
-    List<PopularSeat> list = new ArrayList<>();
-    try (ResultSet rs = cs.getObject(7, ResultSet.class)) {          // REF CURSOR → ResultSet
-        while (rs.next()) {
-            list.add(new PopularSeat(rs.getLong("SEAT_ID"), rs.getString("SEAT_NUM"),
-                    rs.getString("ZONE_NAME"), rs.getLong("RESV_COUNT")));
+public List<PopularSeat> findTopSeats(Long cafeId, LocalDate from, LocalDate to) {
+    // JdbcTemplate.execute: 진행 중인 트랜잭션의 커넥션을 쓰고, 커넥션·PreparedStatement 를 알아서 닫는다
+    return jdbcTemplate.execute(TOP_SEATS_SQL, (PreparedStatementCallback<List<PopularSeat>>) ps -> {
+        ps.setLong(1, cafeId);                                                  // ① 바인딩
+        ps.setTimestamp(2, Timestamp.valueOf(from.atStartOfDay()));
+        ps.setTimestamp(3, Timestamp.valueOf(to.plusDays(1).atStartOfDay()));   //    종료일 다음날 00:00 (미포함)
+
+        List<PopularSeat> list = new ArrayList<>();
+        try (ResultSet rs = ps.executeQuery()) {                                // ② 실행
+            while (rs.next()) {                                                 // ③ 한 행씩 읽기
+                list.add(new PopularSeat(rs.getLong("SEAT_ID"), rs.getString("SEAT_NUM"),
+                        rs.getString("ZONE_NAME"), rs.getLong("RESV_COUNT")));
+            }
         }
-    }
-    return list;
-});
+        return list;
+    });
+}
 ```
+
+```java
+// jdbc/StatsQuery.java — 기간이 비었으면 DB 에 가지 않는다 (Java 조건문)
+if (from == null || toExclusive == null || !toExclusive.isAfter(from)) {
+    return List.of();
+}
+```
+
+| 클래스 | SQL | 화면 | 쓰는 Oracle 기능 |
+|---|---|---|---|
+| `SlotQuery` | 좌석 × 30분 슬롯마다 예약 가능 Y/N | 예약 시간표 (C-04) | CTE, `CONNECT BY LEVEL` 슬롯 생성, 영업요일 `INSTR`, `CASE WHEN EXISTS` |
+| `StatsQuery` | 구역별 예약 수·평균 체류·점유율·회전율·노쇼율 | 구역 통계 (O-12) | CTE 5개, 날짜 생성, `LEFT JOIN` + 집계, `NULLIF` 로 0 나누기 방지 |
+| `OwnerReservationQuery.findDailyReservations` | 그날과 겹치는 예약 + 예약자 이름·전화 | 점주 일일 타임라인 (O-10) | 4개 테이블 조인 |
+| `OwnerReservationQuery.findReservationWithOwner` | 예약 1건 + 카페 점주 ID | 예약자 상세 (O-11) | 5개 테이블 조인 (점주 ID로 403 판단) |
+| `OwnerReservationQuery.findTopSeats` | 예약 수 TOP 3 좌석 | 인기 좌석 (O-12) | `GROUP BY`, `FETCH FIRST 3 ROWS ONLY` |
+
+`StatsQuery` 의 평균 이용 시간은 완료된 이용이 없으면 NULL이다. 그래서 `rs.getObject("AVG_STAY_MIN", Double.class)` 로 받아 NULL을 그대로 살린다(`getDouble` 은 0을 돌려준다).
 
 ### (3) 단순 SQL — `JdbcTemplate`
 
@@ -460,17 +504,17 @@ public LocalDateTime now() {
 
 ### (4) JDBC로 구현한 기능
 
-| 기능 (API) | 요구사항 | 호출 |
-|---|---|---|
-| 점주 신청 (A-06) | FR-03 | `SP_CATCHTABLE_COMMAND('OWNER_REGISTER')` |
-| 예약 생성 (R-01) | FR-12~14 | `SP_CATCHTABLE_COMMAND('CREATE')` |
-| 예약 취소 (R-04) | FR-15 | `SP_CATCHTABLE_COMMAND('CANCEL')` |
-| 체크인 (R-05) | FR-16 | `SP_CATCHTABLE_COMMAND('CHECK_IN')` |
-| 퇴실 (R-06) | FR-17 | `SP_CATCHTABLE_COMMAND('CHECK_OUT')` |
-| 노쇼·자동 퇴실 | FR-18 | `SP_CATCHTABLE_COMMAND('EXPIRE')` — 앱이 아니라 DBMS_SCHEDULER가 5분마다 실행 |
-| 예약 가능 슬롯 (C-04) | FR-11 | `SP_CATCHTABLE_QUERY('SLOTS')` |
-| 점주 일일 예약·예약자 상세 (O-10, O-11) | FR-20 | `SP_CATCHTABLE_QUERY('OWNER_DAILY' / 'OWNER_DETAIL')` |
-| 구역 통계·인기 좌석 (O-12) | FR-21 | `SP_CATCHTABLE_QUERY('ZONE_STATS' / 'POPULAR_SEATS')` |
+| 기능 (API) | 요구사항 | 방식 | 호출 |
+|---|---|---|---|
+| 예약 생성 (R-01) | FR-12~14 | CallableStatement | `SP_RESERVE` |
+| 예약 취소 (R-04) | FR-15 | CallableStatement | `SP_RESERVATION_STATUS('CANCEL')` |
+| 체크인 (R-05) | FR-16 | CallableStatement | `SP_RESERVATION_STATUS('CHECK_IN')` |
+| 퇴실 (R-06) | FR-17 | CallableStatement | `SP_RESERVATION_STATUS('CHECK_OUT')` |
+| 노쇼·자동 퇴실 | FR-18 | (DB 스케줄러) | `SP_RESERVATION_STATUS('EXPIRE')` — 앱이 아니라 DBMS_SCHEDULER가 5분마다 실행 |
+| 예약 가능 슬롯 (C-04) | FR-11 | PreparedStatement | `SlotQuery` |
+| 점주 일일 예약·예약자 상세 (O-10, O-11) | FR-20 | PreparedStatement | `OwnerReservationQuery` |
+| 구역 통계·인기 좌석 (O-12) | FR-21 | PreparedStatement | `StatsQuery`, `OwnerReservationQuery` |
+| DB 시각 | 공통 | JdbcTemplate | `DbClock` |
 
 ---
 
@@ -509,7 +553,7 @@ public ResponseEntity<ErrorResponse> handleOther(Exception e) {
 | -20008 | 본인 예약 아님 | 403 |
 | -20009 | 사용중지 좌석 | 422 |
 | -20010 | 예약이 남은 좌석 삭제 | 409 |
-| -20011 | 점주 등록 중복 | 409 |
+| -20011 | 이용 중인 좌석의 상태를 직접 변경 (TRG_SEAT) | 409 |
 
 ---
 
@@ -517,6 +561,6 @@ public ResponseEntity<ErrorResponse> handleOther(Exception e) {
 
 | 테스트 | 대상 | 방식 |
 |---|---|---|
-| `ProcedureCallerContractTest` (14개) | JDBC 호출 클래스 + 실제 프로시저·트리거 | 실제 Oracle에 호출해 결과 코드·커서 열·트리거 결과를 확인 |
+| `JdbcContractTest` (14개) | JDBC 클래스 + 실제 프로시저·트리거·조회 SQL | 실제 Oracle에 호출해 결과 코드·조회 결과·트리거 결과를 확인 |
 | `AuthApiTest`, `CafeApiTest`, `ReservationApiTest`, `OwnerApiTest` 등 | REST API ↔ JPA ↔ DB | `MockMvc` 로 요청하고, 테스트가 끝나면 롤백 |
 | 전체 | | **120개 모두 통과** (`./gradlew test`) |

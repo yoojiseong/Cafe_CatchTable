@@ -95,14 +95,14 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
     /**
      * O-06 구역 삭제 (FR-05, FR-07)
      * 화면에서 확인을 받은 뒤 호출되며, 구역의 좌석까지 함께 DELETE 한다.
-     * 좌석 DELETE 마다 트리거 TRG_SEAT_DELETE_GUARD(BEFORE DELETE ON SEAT)가 실행되어
+     * 좌석 DELETE 마다 트리거 TRG_SEAT(BEFORE DELETE ON SEAT)가 실행되어
      * 앞으로 유효 예약이 남은 좌석이 하나라도 있으면 ORA-20010 → 전체 롤백 → 409 SEAT_HAS_RESERVATION.
      */
     @Override
     @Transactional
     public void deleteZone(String ownerId, Long zoneId) {
         loadOwnedZone(ownerId, zoneId);
-        seatRepository.deleteAllInZoneNow(zoneId);   // → TRG_SEAT_DELETE_GUARD
+        seatRepository.deleteAllInZoneNow(zoneId);   // → TRG_SEAT
         zoneRepository.deleteNow(zoneId);
     }
 
@@ -126,7 +126,11 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
         return toSeatResponse(seat, zone);
     }
 
-    /** O-08 좌석 수정·사용중지 ('사용중지'로 바꾸면 예약 가능 목록에서 빠진다) */
+    /**
+     * O-08 좌석 수정·사용중지 ('사용중지'로 바꾸면 예약 가능 목록에서 빠진다)
+     * 누가 앉아 있는 '이용중' 좌석을 '사용중지'로 바꾸면 트리거 TRG_SEAT 가 ORA-20011 로 막고
+     * GlobalExceptionHandler 가 409 SEAT_IN_USE 로 바꾼다.
+     */
     @Override
     @Transactional
     public SeatResponse updateSeat(String ownerId, Long seatId, SeatRequest req) {
@@ -155,7 +159,7 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
 
     /**
      * O-09 좌석 삭제 (FR-07)
-     * DELETE 시 트리거 TRG_SEAT_DELETE_GUARD가 END_DT > SYSDATE 인 유효 예약을 검사해
+     * DELETE 시 트리거 TRG_SEAT가 END_DT > SYSDATE 인 유효 예약을 검사해
      * 있으면 ORA-20010 → GlobalExceptionHandler 가 409 SEAT_HAS_RESERVATION 으로 바꾼다.
      */
     @Override
@@ -163,7 +167,7 @@ public class OwnerStoreServiceImpl implements OwnerStoreService {
     public void deleteSeat(String ownerId, Long seatId) {
         Seat seat = seatRepository.findById(seatId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         loadOwnedZone(ownerId, seat.getZoneId());
-        seatRepository.deleteNow(seatId);   // → TRG_SEAT_DELETE_GUARD
+        seatRepository.deleteNow(seatId);   // → TRG_SEAT
     }
 
     /* ======================= 권한 검사 ======================= */

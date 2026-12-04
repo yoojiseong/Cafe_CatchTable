@@ -53,7 +53,7 @@ class ReservationApiTest extends IntegrationTest {
     }
 
     @Nested
-    @DisplayName("R-01 예약 생성 (SP_CATCHTABLE_COMMAND('CREATE') 은 Mock)")
+    @DisplayName("R-01 예약 생성 (SP_RESERVE 는 Mock)")
     class Create {
 
         @Test

@@ -22,6 +22,6 @@ public interface AuthService {
     /** A-05 내 정보 */
     MemberResponse me(String memberId);
 
-    /** A-06 점주 신청: SP_CATCHTABLE_COMMAND('OWNER_REGISTER') 가 OWNER INSERT + ROLE 'OWNER' 변경 */
+    /** A-06 점주 신청: OWNER INSERT + ROLE 'OWNER' 변경을 한 트랜잭션으로 */
     OwnerApplyResponse applyOwner(String memberId, OwnerApplyRequest req);
 }

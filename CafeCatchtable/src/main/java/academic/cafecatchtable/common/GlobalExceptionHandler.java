@@ -19,7 +19,7 @@ import java.sql.SQLException;
 /**
  * 모든 /api 오류를 { code, dbCode, message } 로 바꾼다 (API 명세서 1장).
  * - ApiException            : 서비스가 판단한 오류 (프로시저 p_result_code 포함)
- * - SQLException(ORA-200xx) : 트리거 RAISE_APPLICATION_ERROR (예: TRG_SEAT_DELETE_GUARD → -20010)
+ * - SQLException(ORA-200xx) : 트리거 RAISE_APPLICATION_ERROR (예: TRG_SEAT → -20010 좌석 삭제, -20011 이용중 좌석 상태 변경)
  *                             JPA·JdbcTemplate 이 감싼 예외도 원인을 따라가 getErrorCode() 로 찾는다.
  */
 @RestControllerAdvice(annotations = RestController.class)

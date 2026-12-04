@@ -28,7 +28,7 @@ public interface OwnerStoreService {
     /** O-05 구역 이름 변경 */
     ZoneResponse renameZone(String ownerId, Long zoneId, ZoneRequest req);
 
-    /** O-06 구역 삭제 (좌석 포함, TRG_SEAT_DELETE_GUARD 적용) */
+    /** O-06 구역 삭제 (좌석 포함, TRG_SEAT 적용) */
     void deleteZone(String ownerId, Long zoneId);
 
     /** O-07 좌석 등록 */
@@ -37,7 +37,7 @@ public interface OwnerStoreService {
     /** O-08 좌석 수정·사용중지 */
     SeatResponse updateSeat(String ownerId, Long seatId, SeatRequest req);
 
-    /** O-09 좌석 삭제 (TRG_SEAT_DELETE_GUARD 적용) */
+    /** O-09 좌석 삭제 (TRG_SEAT 적용) */
     void deleteSeat(String ownerId, Long seatId);
 
     /** 카페가 없으면 404, 본인 카페가 아니면 403 */

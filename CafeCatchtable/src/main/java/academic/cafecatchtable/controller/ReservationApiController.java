@@ -26,7 +26,7 @@ public class ReservationApiController {
         this.reservationService = reservationService;
     }
 
-    /** R-01 예약 생성 → SP_CATCHTABLE_COMMAND('CREATE'). 201 + Location */
+    /** R-01 예약 생성 → SP_RESERVE. 201 + Location */
     @PostMapping
     public ResponseEntity<ReservationResponse> create(SessionUser user, @Valid @RequestBody CreateRequest req) {
         ReservationResponse res = reservationService.create(user.memberId(), req);
@@ -46,19 +46,19 @@ public class ReservationApiController {
         return reservationService.detail(user.memberId(), id);
     }
 
-    /** R-04 예약 취소 → SP_CATCHTABLE_COMMAND('CANCEL') */
+    /** R-04 예약 취소 → SP_RESERVATION_STATUS('CANCEL') */
     @PostMapping("/{id}/cancel")
     public StatusResponse cancel(SessionUser user, @PathVariable Long id) {
         return reservationService.cancel(user.memberId(), id);
     }
 
-    /** R-05 체크인 → SP_CATCHTABLE_COMMAND('CHECK_IN') */
+    /** R-05 체크인 → SP_RESERVATION_STATUS('CHECK_IN') */
     @PostMapping("/{id}/check-in")
     public StatusResponse checkIn(SessionUser user, @PathVariable Long id) {
         return reservationService.checkIn(user.memberId(), id);
     }
 
-    /** R-06 퇴실 → SP_CATCHTABLE_COMMAND('CHECK_OUT') */
+    /** R-06 퇴실 → SP_RESERVATION_STATUS('CHECK_OUT') */
     @PostMapping("/{id}/check-out")
     public StatusResponse checkOut(SessionUser user, @PathVariable Long id) {
         return reservationService.checkOut(user.memberId(), id);
